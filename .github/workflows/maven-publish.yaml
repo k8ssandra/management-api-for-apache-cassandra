@@ -17,7 +17,6 @@ on:
         options:
           - 'GitHub'
           - 'CloudsmithIO'
-          - 'Datastax'
           - 'IBMTaaS'
 jobs:
   build:
@@ -106,11 +105,6 @@ jobs:
                 <password>${{ secrets.CLOUDSMITH_PASSWORD }}</password>
               </server>
               <server>
-                <id>datastax-jfrog</id>
-                <username>${{ secrets.JFROG_USERNAME }}</username>
-                <password>${{ secrets.JFROG_PASSWORD }}</password>
-              </server>
-              <server>
                 <id>ibm-taas</id>
                 <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
                 <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
@@ -165,21 +159,6 @@ jobs:
           -DaltDeploymentRepository="${REPO}" \
           -DaltSnapshotDeploymentRepository="${REPO}"
 
-      - name: Deploy Artifacts to JFrog Artifactory
-        if: |-
-          ${{
-            github.event_name == 'workflow_dispatch' &&
-            inputs.publish_repo == 'Datastax'
-          }}
-        run: |
-          REPO="datastax-jfrog::default::https://repo.datastax.com/artifactory/github-k8ssandra-management-api-local/"
-          mvn -B deploy \
-          -P dse,hcd \
-          -Dskip.surefire.tests \
-          -DskipTests \
-          -DaltDeploymentRepository="${REPO}" \
-          -DaltSnapshotDeploymentRepository="${REPO}"
-
       - name: Deploy Artifacts to IBM TaaS
         if: |-
           ${{
@@ -218,21 +197,6 @@ jobs:
           }}
         run: |
           REPO="cloudsmith::default::https://maven.cloudsmith.io/thelastpickle/reaper-mvn/"
-          mvn -B deploy \
-          -f management-api-server/target/generated-sources/openapi/java-client/pom.xml \
-          -Dskip.surefire.tests \
-          -DskipTests \
-          -DaltDeploymentRepository="${REPO}" \
-          -DaltSnapshotDeploymentRepository="${REPO}"
-
-      - name: Deploy OpenAPI client to JFrog Artifactory
-        if: |-
-          ${{
-            github.event_name == 'workflow_dispatch' &&
-            inputs.publish_repo == 'Datastax'
-          }}
-        run: |
-          REPO="datastax-jfrog::default::https://repo.datastax.com/artifactory/github-k8ssandra-management-api-local/"
           mvn -B deploy \
           -f management-api-server/target/generated-sources/openapi/java-client/pom.xml \
           -Dskip.surefire.tests \

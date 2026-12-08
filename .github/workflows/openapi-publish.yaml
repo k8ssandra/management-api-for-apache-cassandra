@@ -32,13 +32,13 @@ jobs:
             <servers>
               <server>
                 <id>artifactory-releases</id>
-                <username>${{ secrets.ARTIFACTORY_USERNAME }}</username>
-                <password>${{ secrets.ARTIFACTORY_PASSWORD }}</password>
+                <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
+                <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
               </server>
               <server>
                 <id>artifactory</id>
-                <username>${{ secrets.ARTIFACTORY_USERNAME }}</username>
-                <password>${{ secrets.ARTIFACTORY_PASSWORD }}</password>
+                <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
+                <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
               </server>
               <server>
                 <id>cloudsmith</id>
@@ -48,16 +48,6 @@ jobs:
             </servers>
           </settings>
           EOF
-# Commenting Datastax Artifactory out for now
-#      - name: Compile and deploy Artifacts (Datastax Artifactory)
-#        if: ${{ inputs.repository == 'datastax' || inputs.repository == 'both' }}
-#        run: |
-#          REPO="artifactory-releases::default::https://repo.datastax.com/artifactory/datastax-public-releases-local"
-#          mvn -B deploy \
-#          -P dse,hcd \
-#          -DskipTests \
-#          -DaltDeploymentRepository="${REPO}" \
-#          -DaltSnapshotDeploymentRepository="${REPO}"
       - name: Compile and deploy Artifacts (Cloudsmith.io Artifactory)
         run: |
           REPO="cloudsmith::default::https://maven.cloudsmith.io/thelastpickle/reaper-mvn/"
@@ -66,16 +56,6 @@ jobs:
           -DskipTests \
           -DaltDeploymentRepository="${REPO}" \
           -DaltSnapshotDeploymentRepository="${REPO}"
-# Commenting Datastax Artifactory out for now
-#      - name: Compile and deploy OpenAPI client (Datastax Artifactory)
-#        if: ${{ inputs.repository == 'datastax' || inputs.repository == 'both' }}
-#        run: |
-#          REPO="artifactory-releases::default::https://repo.datastax.com/artifactory/datastax-public-releases-local"
-#          mvn -B deploy \
-#          -f management-api-server/target/generated-sources/openapi/java-client/pom.xml \
-#          -DskipTests \
-#          -DaltDeploymentRepository="${REPO}" \
-#          -DaltSnapshotDeploymentRepository="${REPO}"
       - name: Compile and deploy OpenAPI client (Cloudsmith.io Artifactory)
         run: |
           REPO="cloudsmith::default::https://maven.cloudsmith.io/thelastpickle/reaper-mvn/"
