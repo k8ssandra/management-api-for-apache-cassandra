@@ -22,11 +22,11 @@
     </repository>
     <repository>
       <id>artifactory-snapshots</id>
-      <url>https://repo.datastax.com/dse</url>
+      <url>https://na.artifactory.swg-devops.com/artifactory/datastax-team-nosql-dse-maven-virtual/</url>
     </repository>
     <repository>
       <id>artifactory-releases</id>
-      <url>https://repo.datastax.com/dse</url>
+      <url>https://na.artifactory.swg-devops.com/artifactory/datastax-team-nosql-dse-maven-virtual/</url>
     </repository>
   </repositories>
   <properties>

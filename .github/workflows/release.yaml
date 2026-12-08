@@ -39,18 +39,18 @@ jobs:
             <servers>
               <server>
                 <id>artifactory-snapshots</id>
-                <username>${{ secrets.ARTIFACTORY_USERNAME }}</username>
-                <password>${{ secrets.ARTIFACTORY_PASSWORD }}</password>
+                <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
+                <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
               </server>
               <server>
                 <id>artifactory-releases</id>
-                <username>${{ secrets.ARTIFACTORY_USERNAME }}</username>
-                <password>${{ secrets.ARTIFACTORY_PASSWORD }}</password>
+                <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
+                <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
              </server>
               <server>
                 <id>artifactory</id>
-                <username>${{ secrets.ARTIFACTORY_USERNAME }}</username>
-                <password>${{ secrets.ARTIFACTORY_PASSWORD }}</password>
+                <username>${{ secrets.IBM_TAAS_USERNAME }}</username>
+                <password>${{ secrets.IBM_TAAS_PASSWORD }}</password>
              </server>
            </servers>
           </settings>

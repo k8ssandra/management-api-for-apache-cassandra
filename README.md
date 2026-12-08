@@ -609,7 +609,7 @@ need to add the Datastax Artifactory repository to your Maven settings:
             <updatePolicy>never</updatePolicy>
             <checksumPolicy>warn</checksumPolicy>
           </releases>
-          <url>https://repo.datastax.com</url>
+          <url>https://na.artifactory.swg-devops.com/artifactory/datastax-team-nosql-dse-maven-virtual/</url>
           <layout>default</layout>
         </repository>
       </repositories>

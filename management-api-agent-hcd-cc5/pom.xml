@@ -21,7 +21,7 @@
   <repositories>
     <repository>
       <id>artifactory</id>
-      <url>https://repo.datastax.com/dse</url>
+      <url>https://na.artifactory.swg-devops.com/artifactory/datastax-team-nosql-dse-maven-virtual/</url>
     </repository>
   </repositories>
   <dependencies>
