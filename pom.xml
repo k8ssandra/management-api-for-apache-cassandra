@@ -35,7 +35,7 @@
     <guava.version>33.8.0-jre</guava.version>
     <airline.version>3.0.0</airline.version>
     <jaxrs.version>2.2.45</jaxrs.version>
-    <resteasy.version>6.2.19.Final</resteasy.version>
+    <resteasy.version>6.2.20.Final</resteasy.version>
     <awaitility.version>4.3.0</awaitility.version>
     <assertj.version>3.27.7</assertj.version>
     <servelet.version>6.1.0</servelet.version>
