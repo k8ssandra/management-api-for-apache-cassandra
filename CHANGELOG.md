@@ -10,6 +10,8 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+
+## v0.1.132 [2026-12-10]
 * [CHANGE] [#845](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/845) Update DSE base image location
 * [ENHANCEMENT] [#836](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/836) Update Netty to 4.1.142.Final
 * [ENHANCEMENT] [#840](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/840) Update CDC Agent to 2.3.10
