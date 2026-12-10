@@ -17,7 +17,7 @@
   <artifactId>datastax-mgmtapi-server</artifactId>
   <properties>
     <apache.httpcore.version>4.4.16</apache.httpcore.version>
-    <apache.commons.lang3.version>3.20.0</apache.commons.lang3.version>
+    <apache.commons.lang3.version>3.22.0</apache.commons.lang3.version>
     <jakarta.activation.version>2.1.4</jakarta.activation.version>
     <jakarta.validation.version>3.1.1</jakarta.validation.version>
     <jsr305.version>3.0.2</jsr305.version>
