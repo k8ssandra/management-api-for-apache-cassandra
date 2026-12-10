@@ -4,7 +4,7 @@
 ARG DSE_VERSION=6.8.67
 ARG DS_BASE_DEBIAN=ds-base-ubuntu-openjdk-11
 ARG BASETAG=11.0.27-6-us1-0ubuntu1-20.04
-FROM datastax/dse-server:${DSE_VERSION} AS dse-server-prep
+FROM cp.icr.io/cp/ibm-datastax-enterprise/dse-server:${DSE_VERSION} AS dse-server-prep
 
 ## Set up configuration variables
 #ENV DSE_HOME=/opt/dse
