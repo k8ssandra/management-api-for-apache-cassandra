@@ -11,6 +11,7 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 
 ## unreleased
 * [ENHANCEMENT] [#836](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/836) Update Netty to 4.1.142.Final
+* [ENHANCEMENT] [#840](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/840) Update CDC Agent to 2.3.10
 
 ## v0.1.131 [2026-11-25]
 * [CHANGE] Handle histogram overflows without breaking the whole metrics scrape
