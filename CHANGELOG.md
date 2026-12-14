@@ -11,6 +11,9 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 
 ## unreleased
 
+## v0.1.133 [2026-12-14]
+* [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images
+
 ## v0.1.132 [2026-12-10]
 * [CHANGE] [#845](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/845) Update DSE base image location
 * [ENHANCEMENT] [#836](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/836) Update Netty to 4.1.142.Final
