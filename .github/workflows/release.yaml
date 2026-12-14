@@ -161,6 +161,12 @@ jobs:
           username: iamapikey
           password: ${{ secrets.PRIVATE_ICR_API_KEY }}
           registry: icr.io
+      - id: docker-login-cp-icr
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.ICR_DSE_API_USERNAME }}
+          password: ${{ secrets.ICR_DSE_API_KEY }}
+          registry: cp.icr.io
       - if: ${{ matrix.latest && matrix.image-base == 'jdk8' }}
         name: Publish ${{ matrix.dse-version }} (${{ matrix.image-base }}) to Registry
         run: |
@@ -296,6 +302,12 @@ jobs:
           username: iamapikey
           password: ${{ secrets.PRIVATE_ICR_API_KEY }}
           registry: icr.io
+      - id: docker-login-cp-icr
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.ICR_DSE_API_USERNAME }}
+          password: ${{ secrets.ICR_DSE_API_KEY }}
+          registry: cp.icr.io
       - if: ${{ matrix.latest }}
         name: Publish ${{ matrix.dse-version }} (ubi) to Registry
         run: |
@@ -732,6 +744,13 @@ jobs:
           username: iamapikey
           password: ${{ secrets.PRIVATE_ICR_API_KEY }}
           registry: icr.io
+      - id: docker-login-cp-icr
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.ICR_DSE_API_USERNAME }}
+          password: ${{ secrets.ICR_DSE_API_KEY }}
+          registry: cp.icr.io
+
       - if: ${{ matrix.latest }}
         name: Publish ${{ matrix.dse-version }} (${{ matrix.image-base }}) to Registry
         run: |
@@ -827,6 +846,12 @@ jobs:
           username: iamapikey
           password: ${{ secrets.PRIVATE_ICR_API_KEY }}
           registry: icr.io
+      - id: docker-login-cp-icr
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.ICR_DSE_API_USERNAME }}
+          password: ${{ secrets.ICR_DSE_API_KEY }}
+          registry: cp.icr.io
       - if: ${{ matrix.latest }}
         name: Publish ${{ matrix.dse-version }} (ubi) to Registry
         run: |
