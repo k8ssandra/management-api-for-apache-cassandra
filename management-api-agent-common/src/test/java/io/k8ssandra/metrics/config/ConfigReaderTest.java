@@ -66,6 +66,21 @@ public class ConfigReaderTest {
   }
 
   @Test
+  public void readTLSMinVersionAndIgnoreUnknownKeys() {
+    ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+    URL resource = classLoader.getResource("collector_tls_min_version.yaml");
+
+    System.setProperty(ConfigReader.CONFIG_PATH_PROPERTY, resource.getFile());
+    Configuration configuration = ConfigReader.readCustomConfig();
+    assertEquals(9103, configuration.getEndpointConfiguration().getPort());
+    assertEquals(1, configuration.getRelabels().size());
+    assertEquals("pod", configuration.getLabels().getEnvVariables().get("POD_NAME"));
+    TLSConfiguration tlsConfig = configuration.getEndpointConfiguration().getTlsConfig();
+    assertEquals("/etc/ssl/ca.crt", tlsConfig.getCaCertPath());
+    assertEquals("1.3", tlsConfig.getMinVersion());
+  }
+
+  @Test
   public void verifyCustomRelabelRulesAreAppended() {
     ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
     URL resource = classLoader.getResource("collector_tls.yaml");

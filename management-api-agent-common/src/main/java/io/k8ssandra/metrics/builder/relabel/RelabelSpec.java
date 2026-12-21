@@ -7,6 +7,7 @@ package io.k8ssandra.metrics.builder.relabel;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Strings;
+import io.k8ssandra.shaded.com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.k8ssandra.shaded.com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -19,6 +20,7 @@ import java.util.regex.Pattern;
  * <p>Like Prometheus, the metric name is available as source_label "__name__" and the original
  * Cassandra metric name is available as "__origname__"
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class RelabelSpec {
   public enum Action {
     drop,

@@ -7,6 +7,7 @@ package com.datastax.mgmtapi;
 
 import com.datastax.mgmtapi.ipc.NativeTransport;
 import com.datastax.mgmtapi.util.ShellUtils;
+import com.datastax.mgmtapi.util.TlsProtocols;
 import com.github.rvesse.airline.HelpOption;
 import com.github.rvesse.airline.SingleCommand;
 import com.github.rvesse.airline.annotations.Command;
@@ -165,6 +166,16 @@ public class Cli implements Runnable {
   private String tls_key_file;
 
   private File tlsKey;
+
+  @Option(
+      name = {"--tls-min-version"},
+      arity = 1,
+      description =
+          "Minimum TLS protocol version for the HTTPS listener: 1.2 or 1.3. Requires the TLS"
+              + " certificate options. When unset, the TLS provider's default protocols are used.")
+  private String tls_min_version;
+
+  private String[] tlsProtocols;
 
   private boolean useTls = false;
   private File dbUnixSocketFile = null;
@@ -458,6 +469,21 @@ public class Cli implements Runnable {
     }
 
     useTls = hasAny;
+
+    if (tls_min_version != null && !useTls) {
+      logger.error("--tls-min-version requires the TLS certificate options");
+      System.exit(17);
+    }
+
+    if (useTls) {
+      try {
+        tlsProtocols =
+            TlsProtocols.forMinVersion(tls_min_version, SslContext.defaultServerProvider());
+      } catch (IllegalArgumentException e) {
+        logger.error(e.getMessage());
+        System.exit(18);
+      }
+    }
   }
 
   void preflightChecks() {
@@ -473,8 +499,20 @@ public class Cli implements Runnable {
         SslContextBuilder.forServer(tlsCert, tlsKey)
             .trustManager(tlsCaCert)
             .clientAuth(ClientAuth.REQUIRE)
+            .sslProvider(SslContext.defaultServerProvider())
+            .protocols(tlsProtocols)
             .ciphers(null, IdentityCipherSuiteFilter.INSTANCE)
             .build();
+  }
+
+  @VisibleForTesting
+  void setTlsMinVersion(String tlsMinVersion) {
+    this.tls_min_version = tlsMinVersion;
+  }
+
+  @VisibleForTesting
+  SslContext getSslContext() {
+    return sslContext;
   }
 
   @VisibleForTesting

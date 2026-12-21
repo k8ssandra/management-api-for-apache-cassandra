@@ -203,6 +203,81 @@ public class NettyTlsClientAuthTest {
         clientKeyPassword);
   }
 
+  @Test
+  public void testTlsMinVersionUnsetAcceptsTls12() throws Throwable {
+    SslContext serverSslCtx = cliSslContext(null);
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+  }
+
+  @Test
+  public void testTlsMinVersion12AcceptsTls12And13() throws Throwable {
+    SslContext serverSslCtx = cliSslContext("1.2");
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+  }
+
+  @Test
+  public void testTlsMinVersion13RefusesTls12() throws Throwable {
+    SslContext serverSslCtx = cliSslContext("1.3");
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+    try {
+      serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
+      fail("A TLSv1.2-only client must be refused when --tls-min-version is 1.3");
+    } catch (SSLException expected) {
+    }
+  }
+
+  private SslContext cliSslContext(String tlsMinVersion) throws Exception {
+    File trustCertFile =
+        IntegrationTestUtils.getFile(getClass(), "mutual_auth_client_cert_chain.pem");
+    File serverKeyFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_server.key");
+    File serverCrtFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_server.crt");
+    Cli cli =
+        new Cli(
+            Lists.newArrayList(BASE_URI),
+            null,
+            null,
+            false,
+            Lists.newArrayList(),
+            trustCertFile.getAbsolutePath(),
+            serverCrtFile.getAbsolutePath(),
+            serverKeyFile.getAbsolutePath());
+    cli.setTlsMinVersion(tlsMinVersion);
+    cli.checkTLSDeps();
+    cli.createSSLContext();
+    return cli.getSslContext();
+  }
+
+  private SslContext tlsClientContext(String protocol) throws Exception {
+    File trustFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client_cert_chain.pem");
+    File clientKeyFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client.key");
+    File clientCrtFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client.crt");
+    return SslContextBuilder.forClient()
+        .trustManager(trustFile)
+        .keyManager(clientCrtFile, clientKeyFile)
+        .protocols(protocol)
+        .sessionCacheSize(0)
+        .sessionTimeout(0)
+        .build();
+  }
+
+  private void serveAndCall(SslContext serverSslCtx, SslContext clientSslCtx) throws Throwable {
+    NettyJaxrsServer netty = new NettyJaxrsTLSServer(serverSslCtx);
+    ResteasyDeployment deployment = new ResteasyDeploymentImpl();
+    netty.setDeployment(deployment);
+    netty.setPort(TestPortProvider.getPort());
+    netty.setRootResourcePath("");
+    netty.setSecurityDomain(null);
+    netty.start();
+    deployment.getRegistry().addSingletonResource(new NettyHttpOverIPCTest.Resource());
+    try {
+      clientCall(clientSslCtx);
+    } finally {
+      netty.stop();
+    }
+  }
+
   public void testHTTPS(
       File servertTrustCrtFile,
       File serverKeyFile,

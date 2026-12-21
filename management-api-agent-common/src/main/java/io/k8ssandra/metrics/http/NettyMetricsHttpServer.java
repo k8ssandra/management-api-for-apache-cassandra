@@ -6,6 +6,7 @@
 package io.k8ssandra.metrics.http;
 
 import com.datastax.mgmtapi.ipc.NativeTransport;
+import com.datastax.mgmtapi.util.TlsProtocols;
 import com.google.common.annotations.VisibleForTesting;
 import io.k8ssandra.metrics.config.Configuration;
 import io.k8ssandra.metrics.config.EndpointConfiguration;
@@ -17,6 +18,7 @@ import io.netty.channel.EventLoopGroup;
 import io.netty.handler.ssl.ClientAuth;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.handler.ssl.SslProvider;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
@@ -186,10 +188,13 @@ public class NettyMetricsHttpServer {
     }
 
     TLSConfiguration tlsConfig = config.getEndpointConfiguration().getTlsConfig();
+    SslProvider provider = SslContext.defaultServerProvider();
     return SslContextBuilder.forServer(
             new File(tlsConfig.getTlsCertPath()), new File(tlsConfig.getTlsKeyPath()))
         .trustManager(new File(tlsConfig.getCaCertPath()))
         .clientAuth(ClientAuth.REQUIRE)
+        .sslProvider(provider)
+        .protocols(TlsProtocols.forMinVersion(tlsConfig.getMinVersion(), provider))
         .build();
   }
 }

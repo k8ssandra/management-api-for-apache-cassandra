@@ -177,6 +177,9 @@ if [ "$1" = 'mgmtapi' ]; then
         MGMT_API_TLS_KEY_FILE="--tlskey $MGMT_API_TLS_KEY_FILE"
         MGMT_API_ARGS="$MGMT_API_ARGS $MGMT_API_TLS_KEY_FILE"
     fi
+    if [ ! -z "$MGMT_API_TLS_MIN_VERSION" ]; then
+        MGMT_API_ARGS="$MGMT_API_ARGS --tls-min-version $MGMT_API_TLS_MIN_VERSION"
+    fi
 
     if [ ! -z "$MGMT_API_PID_FILE" ]; then
         MGMT_API_PID_FILE="--pidfile $MGMT_API_PID_FILE"

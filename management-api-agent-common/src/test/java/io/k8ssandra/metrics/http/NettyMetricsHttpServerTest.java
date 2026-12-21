@@ -213,6 +213,40 @@ public class NettyMetricsHttpServerTest {
     verify(watcher).close();
   }
 
+  @Test
+  public void minVersionUnsetAcceptsTls12() throws Exception {
+    startWithMinVersion(null);
+    assertEquals(original.cert(), scrape(client, "TLSv1.2"));
+    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
+  }
+
+  @Test
+  public void minVersion12AcceptsTls12And13() throws Exception {
+    startWithMinVersion("1.2");
+    assertEquals(original.cert(), scrape(client, "TLSv1.2"));
+    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
+  }
+
+  @Test
+  public void minVersion13RefusesTls12() throws Exception {
+    startWithMinVersion("1.3");
+    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
+    assertThrows(SSLException.class, () -> scrape(client, "TLSv1.2"));
+  }
+
+  @Test
+  public void invalidMinVersionFailsStart() throws Exception {
+    assertThrows(RuntimeException.class, () -> startWithMinVersion("1.1"));
+  }
+
+  private void startWithMinVersion(String minVersion) throws Exception {
+    Path dir = temporaryFolder.newFolder().toPath();
+    copy(original.certificate().toPath(), dir.resolve("tls.crt"));
+    copy(original.privateKey().toPath(), dir.resolve("tls.key"));
+    copy(client.certificate().toPath(), dir.resolve("ca.crt"));
+    start(dir.resolve("tls.crt"), dir.resolve("tls.key"), dir.resolve("ca.crt"), minVersion);
+  }
+
   private void writeSecret(Path dir, Identity server) throws Exception {
     Files.createDirectory(dir);
     copy(server.certificate().toPath(), dir.resolve("tls.crt"));
@@ -221,11 +255,16 @@ public class NettyMetricsHttpServerTest {
   }
 
   private NettyMetricsHttpServer start(Path cert, Path key, Path ca) {
+    return start(cert, key, ca, null);
+  }
+
+  private NettyMetricsHttpServer start(Path cert, Path key, Path ca, String minVersion) {
     TLSConfiguration tls = mock(TLSConfiguration.class);
     if (cert != null) {
       when(tls.getTlsCertPath()).thenReturn(cert.toString());
       when(tls.getTlsKeyPath()).thenReturn(key.toString());
       when(tls.getCaCertPath()).thenReturn(ca.toString());
+      when(tls.getMinVersion()).thenReturn(minVersion);
     }
     EndpointConfiguration endpoint = mock(EndpointConfiguration.class);
     when(endpoint.getHost()).thenReturn("127.0.0.1");
@@ -239,6 +278,10 @@ public class NettyMetricsHttpServerTest {
   }
 
   private X509Certificate scrape(Identity identity) throws Exception {
+    return scrape(identity, null);
+  }
+
+  private X509Certificate scrape(Identity identity, String protocol) throws Exception {
     SslContextBuilder builder =
         SslContextBuilder.forClient()
             .sslProvider(SslProvider.JDK)
@@ -251,6 +294,9 @@ public class NettyMetricsHttpServerTest {
     try (SSLSocket socket =
         (SSLSocket) context.context().getSocketFactory().createSocket("127.0.0.1", port)) {
       socket.setSoTimeout(3000);
+      if (protocol != null) {
+        socket.setEnabledProtocols(new String[] {protocol});
+      }
       socket.startHandshake();
       socket
           .getOutputStream()
