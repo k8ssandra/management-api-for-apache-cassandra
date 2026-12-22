@@ -378,10 +378,11 @@ The above would run a Cassandra 4.0.15 image with Management API listening on po
 
 ### TLS
 
-The images enable HTTPS with client certificate authentication when `MGMT_API_TLS_CA_CERT_FILE`,
+The Cassandra and DSE images enable HTTPS with client certificate authentication when `MGMT_API_TLS_CA_CERT_FILE`,
 `MGMT_API_TLS_CERT_FILE` and `MGMT_API_TLS_KEY_FILE` are set. Set `MGMT_API_TLS_MIN_VERSION` to `1.3` to refuse
 TLS 1.2 and older (`1.2` allows TLS 1.2 and 1.3). When it is unset, the JVM's default protocols are used. Images
-older than this option ignore the variable and keep accepting TLS 1.2.
+older than this option ignore the variable and keep accepting TLS 1.2. If the JVM does not support TLS 1.3, `1.3`
+stops the Management API from starting instead of falling back to TLS 1.2.
 
 The agent's metrics endpoint takes the same setting as `min_version` under `endpoint.tls` in
 `metrics-collector.yaml`:
@@ -393,8 +394,9 @@ The agent's metrics endpoint takes the same setting as `min_version` under `endp
         tls.key: /etc/ssl/tls.key
         min_version: "1.3"
 
-Agents older than this option fail to read a `metrics-collector.yaml` that contains `min_version`. Newer agents
-ignore keys they do not know.
+The metrics endpoint runs inside the database's JVM, so `1.3` needs that JVM to support TLS 1.3; otherwise the
+endpoint does not start. Agents older than this option fail to read a `metrics-collector.yaml` that contains
+`min_version`. Newer agents ignore keys they do not know.
 
 ### Virtual tables (Cassandra 5.0 and newer)
 
