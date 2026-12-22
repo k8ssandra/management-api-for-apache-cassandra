@@ -129,7 +129,8 @@ public abstract class BaseDockerIntegrationTest {
     if (docker != null) {
       temporaryFolder.delete();
       temporaryFolder.create();
-      docker.startManagementAPI(version, getEnvironmentVars(), getUser(), getImageBuildArgs());
+      docker.startManagementAPI(
+          version, getEnvironmentVars(), getUser(), getImageBuildArgs(), getConfigsDir());
     }
   }
 
@@ -156,7 +157,8 @@ public abstract class BaseDockerIntegrationTest {
   @Before
   public void before() {
     if (!docker.started()) {
-      docker.startManagementAPI(version, getEnvironmentVars(), getUser(), getImageBuildArgs());
+      docker.startManagementAPI(
+          version, getEnvironmentVars(), getUser(), getImageBuildArgs(), getConfigsDir());
     }
   }
 
@@ -177,6 +179,14 @@ public abstract class BaseDockerIntegrationTest {
    */
   protected ArrayList<String> getImageBuildArgs() {
     return Lists.newArrayList();
+  }
+
+  /**
+   * Returns a local directory named "configs" to copy to /opt/management-api/configs before the
+   * container starts. Most tests should not need to override this.
+   */
+  protected File getConfigsDir() {
+    return null;
   }
 
   protected String getUser() {

@@ -102,9 +102,14 @@ public class DockerHelper {
     return DOCKER_CLIENT.inspectContainerCmd(container).exec().getNetworkSettings().getIpAddress();
   }
 
+  /**
+   * @param configsDir a local directory named "configs" to copy to /opt/management-api/configs
+   *     before the container starts, or null
+   */
   public void startManagementAPI(
-      String version, List<String> envVars, String user, List<String> buildVars) {
+      String version, List<String> envVars, String user, List<String> buildVars, File configsDir) {
     DockerBuildConfig config = DockerBuildConfig.getConfig(version, envVars, user, buildVars);
+    config.configsDir = configsDir;
     if (!config.dockerFile.exists())
       throw new RuntimeException("Missing " + config.dockerFile.getAbsolutePath());
 
@@ -112,6 +117,10 @@ public class DockerHelper {
 
     // see if the default listen port has been overridden
     int listenPort = getListenPortFromEnv(envVars);
+    if (envVars.stream().anyMatch(e -> e.startsWith("MGMT_API_TLS_CERT_FILE="))) {
+      // waitForPort uses plain HTTP, tests that enable TLS have to wait with their own client
+      return;
+    }
     waitForPort("localhost", listenPort, Duration.ofMillis(50000), logger, false);
   }
 
@@ -346,6 +355,14 @@ public class DockerHelper {
             .withUser(config.user)
             .exec();
 
+    if (config.configsDir != null) {
+      DOCKER_CLIENT
+          .copyArchiveToContainerCmd(containerResponse.getId())
+          .withHostResource(config.configsDir.getPath())
+          .withRemotePath("/opt/management-api")
+          .exec();
+    }
+
     DOCKER_CLIENT.startContainerCmd(containerResponse.getId()).exec();
     DOCKER_CLIENT
         .logContainerCmd(containerResponse.getId())
@@ -437,6 +454,7 @@ public class DockerHelper {
     List<String> envList;
     String user;
     List<String> buildVars = Lists.newArrayList();
+    File configsDir;
 
     static DockerBuildConfig getConfig(
         String version, List<String> envVars, String user, List<String> buildVars) {

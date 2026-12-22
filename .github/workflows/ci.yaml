@@ -234,6 +234,7 @@ jobs:
           - 'AsyncRepairIT'
           - 'PortOverrideIT'
           - 'MetricsIT'
+          - 'TlsMinVersionIT'
         exclude:
           - dse-version: '6.9'
             base-platform: 'jdk8'
@@ -380,6 +381,7 @@ jobs:
           - 'AsyncRepairIT'
           - 'PortOverrideIT'
           - 'MetricsIT'
+          - 'TlsMinVersionIT'
           - 'AuditLogIT'
         exclude:
           - cassandra-version: '5.0'
@@ -656,6 +658,7 @@ jobs:
           - 'AsyncRepairIT'
           - 'PortOverrideIT'
           - 'MetricsIT'
+          - 'TlsMinVersionIT'
           - 'AuditLogIT'
     steps:
       - uses: actions/checkout@v6
