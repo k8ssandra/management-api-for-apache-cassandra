@@ -6,6 +6,7 @@
 package io.k8ssandra.metrics.http;
 
 import com.datastax.mgmtapi.ipc.NativeTransport;
+import com.datastax.mgmtapi.util.TlsSettings;
 import com.google.common.annotations.VisibleForTesting;
 import io.k8ssandra.metrics.config.Configuration;
 import io.k8ssandra.metrics.config.EndpointConfiguration;
@@ -186,8 +187,10 @@ public class NettyMetricsHttpServer {
     }
 
     TLSConfiguration tlsConfig = config.getEndpointConfiguration().getTlsConfig();
-    return SslContextBuilder.forServer(
-            new File(tlsConfig.getTlsCertPath()), new File(tlsConfig.getTlsKeyPath()))
+    return TlsSettings.of(tlsConfig.getAcceptedProtocols(), tlsConfig.getCipherSuites())
+        .applyTo(
+            SslContextBuilder.forServer(
+                new File(tlsConfig.getTlsCertPath()), new File(tlsConfig.getTlsKeyPath())))
         .trustManager(new File(tlsConfig.getCaCertPath()))
         .clientAuth(ClientAuth.REQUIRE)
         .build();
