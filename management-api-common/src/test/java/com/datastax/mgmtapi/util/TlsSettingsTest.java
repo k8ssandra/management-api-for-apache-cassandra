@@ -13,7 +13,9 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import io.netty.buffer.ByteBufAllocator;
+import io.netty.handler.ssl.ReferenceCountedOpenSslEngine;
 import io.netty.handler.ssl.SslContextBuilder;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import javax.net.ssl.SSLEngine;
@@ -38,11 +40,11 @@ public class TlsSettingsTest {
   @Test
   public void enablesOnlyTheGivenValues() throws Exception {
     SSLEngine engine = engine(TlsSettings.of(singletonList("TLSv1.3"), null));
-    assertEnabled(singletonList("TLSv1.3"), engine.getEnabledProtocols());
+    assertProtocols(engine, "TLSv1.3");
 
     engine =
         engine(TlsSettings.of(asList("TLSv1.2", "TLSv1.3"), asList(TLS_12_CIPHER, TLS_13_CIPHER)));
-    assertEnabled(asList("TLSv1.2", "TLSv1.3"), engine.getEnabledProtocols());
+    assertProtocols(engine, "TLSv1.2", "TLSv1.3");
     assertEnabled(asList(TLS_12_CIPHER, TLS_13_CIPHER), engine.getEnabledCipherSuites());
 
     engine = engine(TlsSettings.of(null, singletonList(TLS_12_CIPHER)));
@@ -73,6 +75,15 @@ public class TlsSettingsTest {
         .applyTo(SslContextBuilder.forClient())
         .build()
         .newEngine(ByteBufAllocator.DEFAULT);
+  }
+
+  private static void assertProtocols(SSLEngine engine, String... protocols) {
+    List<String> expected = new ArrayList<>(asList(protocols));
+    if (engine instanceof ReferenceCountedOpenSslEngine) {
+      // Netty always lists this pseudo-protocol for OpenSSL, whatever is enabled
+      expected.add("SSLv2Hello");
+    }
+    assertEnabled(expected, engine.getEnabledProtocols());
   }
 
   private static void assertEnabled(List<String> expected, String[] actual) {

@@ -10,6 +10,7 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -26,6 +27,8 @@ import io.netty.channel.ChannelPromise;
 import io.netty.channel.DefaultChannelPromise;
 import io.netty.channel.EventLoopGroup;
 import io.netty.handler.ssl.JdkSslContext;
+import io.netty.handler.ssl.OpenSsl;
+import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslProvider;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
@@ -230,6 +233,17 @@ public class NettyMetricsHttpServerTest {
     startRestricted(singletonList("TLSv1.3"), null);
     assertEquals(original.cert(), scrape(client, "TLSv1.3", null));
     assertThrows(SSLException.class, () -> scrape(client, "TLSv1.2", null));
+  }
+
+  @Test
+  public void refusesOtherProtocolsWithOpenSsl() throws Exception {
+    // The test classpath has the native library for this platform, so it must not fall back to JDK
+    assumeTrue(
+        "Linux".equals(System.getProperty("os.name"))
+            && "amd64".equals(System.getProperty("os.arch")));
+    OpenSsl.ensureAvailability();
+    assertEquals(SslProvider.OPENSSL, SslContext.defaultServerProvider());
+    refusesOtherProtocols();
   }
 
   @Test
