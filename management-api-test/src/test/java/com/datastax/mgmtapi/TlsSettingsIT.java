@@ -23,6 +23,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSocket;
 import org.apache.commons.io.FileUtils;
@@ -33,13 +34,15 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 
 /**
- * Verifies MGMT_API_TLS_MIN_VERSION and the metrics endpoint's min_version in the images. Both
- * tests use the same client and certificates, so a refusal in one that the other does not see comes
- * from the TLS version.
+ * Verifies the accepted TLS protocols and cipher suites of the management API and the metrics
+ * endpoint in the images. The clients that the restricted servers refuse work in {@link
+ * #unrestricted()} with the same certificates, so the refusal comes from the restriction.
  */
 @RunWith(Parameterized.class)
-public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
+public class TlsSettingsIT extends BaseDockerIsolatedIntegrationTest {
 
+  private static final String AES_128 = "TLS_AES_128_GCM_SHA256";
+  private static final String AES_256 = "TLS_AES_256_GCM_SHA384";
   private static final int API_PORT = 8080;
   private static final int METRICS_PORT = 9000;
   private static final String LIVENESS = "/api/v0/probes/liveness";
@@ -48,47 +51,70 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
   private static final String METRICS = "/metrics?name=jvm";
   private static final String CONTAINER_CONFIGS = "/opt/management-api/configs/";
 
-  public TlsMinVersionIT(String version) throws IOException {
+  public TlsSettingsIT(String version) throws IOException {
     super(version);
   }
 
   @Override
   protected ArrayList<String> getEnvironmentVars() {
-    ArrayList<String> envVars = tlsEnvironmentVars();
-    envVars.add("MGMT_API_TLS_MIN_VERSION=1.3");
-    return envVars;
+    return tlsEnvironmentVars();
   }
 
   @Override
   protected File getConfigsDir() {
-    return createConfigsDir("1.3");
+    return createConfigsDir("");
   }
 
   @Test
-  public void minVersion13RefusesTls12() throws Exception {
+  public void unrestricted() throws Exception {
     assumeTrue(IntegrationTestUtils.shouldRun());
 
-    awaitStatusOk(API_PORT, LIVENESS, "TLSv1.3");
-    assertProtocolRefused(API_PORT, LIVENESS, "TLSv1.2");
+    awaitStatusOk(API_PORT, LIVENESS, "TLSv1.3", AES_128);
+    assertEquals(HttpStatus.SC_OK, request("GET", API_PORT, LIVENESS, "TLSv1.2", null));
 
     startDatabase();
-    awaitMetrics("TLSv1.3");
-    assertProtocolRefused(METRICS_PORT, METRICS, "TLSv1.2");
+    awaitMetrics("TLSv1.2", null);
+    awaitMetrics("TLSv1.3", AES_128);
   }
 
   @Test
-  public void unsetMinVersionAcceptsTls12() throws Exception {
+  public void refusesOtherProtocols() throws Exception {
     assumeTrue(IntegrationTestUtils.shouldRun());
+    restart("    accepted_protocols: [TLSv1.3]\n", "MGMT_API_TLS_ACCEPTED_PROTOCOLS=TLSv1.3");
 
+    awaitStatusOk(API_PORT, LIVENESS, "TLSv1.3", null);
+    assertRefused("protocol_version", API_PORT, LIVENESS, "TLSv1.2", null);
+
+    startDatabase();
+    awaitMetrics("TLSv1.3", null);
+    assertRefused("protocol_version", METRICS_PORT, METRICS, "TLSv1.2", null);
+  }
+
+  @Test
+  public void refusesOtherCipherSuites() throws Exception {
+    assumeTrue(IntegrationTestUtils.shouldRun());
+    restart(
+        "    accepted_protocols: [TLSv1.2, TLSv1.3]\n"
+            + "    cipher_suites: [TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_AES_256_GCM_SHA384]\n",
+        "MGMT_API_TLS_ACCEPTED_PROTOCOLS=TLSv1.2, TLSv1.3",
+        "MGMT_API_TLS_CIPHER_SUITES=TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_AES_256_GCM_SHA384");
+
+    awaitStatusOk(API_PORT, LIVENESS, "TLSv1.3", AES_256);
+    assertEquals(HttpStatus.SC_OK, request("GET", API_PORT, LIVENESS, "TLSv1.2", null));
+    assertRefused("handshake_failure", API_PORT, LIVENESS, "TLSv1.3", AES_128);
+
+    startDatabase();
+    awaitMetrics("TLSv1.3", AES_256);
+    awaitMetrics("TLSv1.2", null);
+    assertRefused("handshake_failure", METRICS_PORT, METRICS, "TLSv1.3", AES_128);
+  }
+
+  private void restart(String metricsTlsSettings, String... envVars) {
     docker.stopManagementAPI();
+    ArrayList<String> allEnvVars = tlsEnvironmentVars();
+    Collections.addAll(allEnvVars, envVars);
     docker.startManagementAPI(
-        version, tlsEnvironmentVars(), getUser(), getImageBuildArgs(), createConfigsDir(null));
-
-    awaitStatusOk(API_PORT, LIVENESS, "TLSv1.3");
-    assertEquals(HttpStatus.SC_OK, request("GET", API_PORT, LIVENESS, "TLSv1.2"));
-
-    startDatabase();
-    awaitMetrics("TLSv1.2");
+        version, allEnvVars, getUser(), getImageBuildArgs(), createConfigsDir(metricsTlsSettings));
   }
 
   private ArrayList<String> tlsEnvironmentVars() {
@@ -99,7 +125,7 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
     return envVars;
   }
 
-  private static File createConfigsDir(String metricsMinVersion) {
+  private static File createConfigsDir(String metricsTlsSettings) {
     try {
       File dir = new File(temporaryFolder.newFolder(), "configs");
       FileUtils.copyInputStreamToFile(
@@ -117,10 +143,8 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
               + "tls.crt\n"
               + "    tls.key: "
               + CONTAINER_CONFIGS
-              + "tls.key\n";
-      if (metricsMinVersion != null) {
-        metricsConfig += "    min_version: \"" + metricsMinVersion + "\"\n";
-      }
+              + "tls.key\n"
+              + metricsTlsSettings;
       FileUtils.writeStringToFile(
           new File(dir, "metrics-collector.yaml"), metricsConfig, StandardCharsets.UTF_8);
       return dir;
@@ -135,12 +159,12 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
   }
 
   private static void startDatabase() throws Exception {
-    assertThat(request("POST", API_PORT, START, "TLSv1.3"))
+    assertThat(request("POST", API_PORT, START, "TLSv1.3", AES_256))
         .isIn(HttpStatus.SC_CREATED, HttpStatus.SC_ACCEPTED);
-    awaitStatusOk(API_PORT, READINESS, "TLSv1.3");
+    awaitStatusOk(API_PORT, READINESS, "TLSv1.3", AES_256);
   }
 
-  private static void awaitMetrics(String protocol) throws Exception {
+  private static void awaitMetrics(String protocol, String cipher) throws Exception {
     // The endpoint logs why it could not start, for example when the database's JVM has no TLS 1.3
     String startError =
         docker.runCommandWithOutput(
@@ -148,25 +172,27 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
             "-c",
             "grep -A 5 'Unable to start metrics endpoint' /var/log/cassandra/system.log || true");
     assertThat(startError).isEmpty();
-    awaitStatusOk(METRICS_PORT, METRICS, protocol);
+    awaitStatusOk(METRICS_PORT, METRICS, protocol, cipher);
   }
 
-  private static void awaitStatusOk(int port, String path, String protocol) {
+  private static void awaitStatusOk(int port, String path, String protocol, String cipher) {
     Awaitility.await(protocol + " request to " + port + path)
         .atMost(Duration.ofMinutes(3))
         .pollInterval(Duration.ofSeconds(2))
         .ignoreExceptions()
-        .untilAsserted(() -> assertEquals(HttpStatus.SC_OK, request("GET", port, path, protocol)));
+        .untilAsserted(
+            () -> assertEquals(HttpStatus.SC_OK, request("GET", port, path, protocol, cipher)));
   }
 
-  private static void assertProtocolRefused(int port, String path, String protocol) {
+  private static void assertRefused(
+      String alert, int port, String path, String protocol, String cipher) {
     SSLException refused =
-        assertThrows(SSLException.class, () -> request("GET", port, path, protocol));
-    assertThat(refused).hasMessageContaining("protocol_version");
+        assertThrows(SSLException.class, () -> request("GET", port, path, protocol, cipher));
+    assertThat(refused).hasMessageContaining(alert);
   }
 
-  /** Sends a request with a client certificate, offering only the given TLS version. */
-  private static int request(String method, int port, String path, String protocol)
+  /** Sends a request with a client certificate, offering only the given protocol and cipher. */
+  private static int request(String method, int port, String path, String protocol, String cipher)
       throws IOException {
     JdkSslContext context =
         (JdkSslContext)
@@ -179,6 +205,9 @@ public class TlsMinVersionIT extends BaseDockerIsolatedIntegrationTest {
         (SSLSocket) context.context().getSocketFactory().createSocket("localhost", port)) {
       socket.setSoTimeout((int) Duration.ofMinutes(2).toMillis());
       socket.setEnabledProtocols(new String[] {protocol});
+      if (cipher != null) {
+        socket.setEnabledCipherSuites(new String[] {cipher});
+      }
       socket.startHandshake();
       String request =
           method

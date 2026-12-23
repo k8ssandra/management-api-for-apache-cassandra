@@ -12,6 +12,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URL;
+import java.util.Collections;
 import org.junit.Test;
 
 public class ConfigReaderTest {
@@ -66,9 +67,9 @@ public class ConfigReaderTest {
   }
 
   @Test
-  public void readTLSMinVersionAndIgnoreUnknownKeys() {
+  public void readTLSSettingsAndIgnoreUnknownKeys() {
     ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
-    URL resource = classLoader.getResource("collector_tls_min_version.yaml");
+    URL resource = classLoader.getResource("collector_tls_settings.yaml");
 
     System.setProperty(ConfigReader.CONFIG_PATH_PROPERTY, resource.getFile());
     Configuration configuration = ConfigReader.readCustomConfig();
@@ -77,7 +78,8 @@ public class ConfigReaderTest {
     assertEquals("pod", configuration.getLabels().getEnvVariables().get("POD_NAME"));
     TLSConfiguration tlsConfig = configuration.getEndpointConfiguration().getTlsConfig();
     assertEquals("/etc/ssl/ca.crt", tlsConfig.getCaCertPath());
-    assertEquals("1.3", tlsConfig.getMinVersion());
+    assertEquals(Collections.singletonList("TLSv1.3"), tlsConfig.getAcceptedProtocols());
+    assertEquals(Collections.singletonList("TLS_AES_256_GCM_SHA384"), tlsConfig.getCipherSuites());
   }
 
   @Test

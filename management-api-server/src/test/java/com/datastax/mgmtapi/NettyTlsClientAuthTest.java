@@ -203,32 +203,44 @@ public class NettyTlsClientAuthTest {
         clientKeyPassword);
   }
 
+  private static final String TLS_13_AES_128 = "TLS_AES_128_GCM_SHA256";
+  private static final String TLS_13_AES_256 = "TLS_AES_256_GCM_SHA384";
+
   @Test
-  public void testTlsMinVersionUnsetAcceptsTls12() throws Throwable {
-    SslContext serverSslCtx = cliSslContext(null);
-    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
-    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+  public void testTlsUnrestrictedAcceptsTls12And13() throws Throwable {
+    SslContext serverSslCtx = cliSslContext(null, null);
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2", null));
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3", null));
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3", TLS_13_AES_128));
   }
 
   @Test
-  public void testTlsMinVersion12AcceptsTls12And13() throws Throwable {
-    SslContext serverSslCtx = cliSslContext("1.2");
-    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
-    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+  public void testTlsAcceptedProtocols() throws Throwable {
+    SslContext serverSslCtx = cliSslContext("TLSv1.2, TLSv1.3", null);
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2", null));
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3", null));
+
+    serverSslCtx = cliSslContext("TLSv1.3", null);
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3", null));
+    assertRefused(serverSslCtx, tlsClientContext("TLSv1.2", null));
   }
 
   @Test
-  public void testTlsMinVersion13RefusesTls12() throws Throwable {
-    SslContext serverSslCtx = cliSslContext("1.3");
-    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3"));
+  public void testTlsCipherSuites() throws Throwable {
+    SslContext serverSslCtx = cliSslContext("TLSv1.3", TLS_13_AES_256);
+    serveAndCall(serverSslCtx, tlsClientContext("TLSv1.3", TLS_13_AES_256));
+    assertRefused(serverSslCtx, tlsClientContext("TLSv1.3", TLS_13_AES_128));
+  }
+
+  private void assertRefused(SslContext serverSslCtx, SslContext clientSslCtx) throws Throwable {
     try {
-      serveAndCall(serverSslCtx, tlsClientContext("TLSv1.2"));
-      fail("A TLSv1.2-only client must be refused when --tls-min-version is 1.3");
+      serveAndCall(serverSslCtx, clientSslCtx);
+      fail("The server must refuse this client");
     } catch (SSLException expected) {
     }
   }
 
-  private SslContext cliSslContext(String tlsMinVersion) throws Exception {
+  private SslContext cliSslContext(String acceptedProtocols, String cipherSuites) throws Exception {
     File trustCertFile =
         IntegrationTestUtils.getFile(getClass(), "mutual_auth_client_cert_chain.pem");
     File serverKeyFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_server.key");
@@ -243,13 +255,13 @@ public class NettyTlsClientAuthTest {
             trustCertFile.getAbsolutePath(),
             serverCrtFile.getAbsolutePath(),
             serverKeyFile.getAbsolutePath());
-    cli.setTlsMinVersion(tlsMinVersion);
+    cli.setTlsRestrictions(acceptedProtocols, cipherSuites);
     cli.checkTLSDeps();
     cli.createSSLContext();
     return cli.getSslContext();
   }
 
-  private SslContext tlsClientContext(String protocol) throws Exception {
+  private SslContext tlsClientContext(String protocol, String cipher) throws Exception {
     File trustFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client_cert_chain.pem");
     File clientKeyFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client.key");
     File clientCrtFile = IntegrationTestUtils.getFile(getClass(), "mutual_auth_client.crt");
@@ -257,6 +269,7 @@ public class NettyTlsClientAuthTest {
         .trustManager(trustFile)
         .keyManager(clientCrtFile, clientKeyFile)
         .protocols(protocol)
+        .ciphers(cipher == null ? null : Lists.newArrayList(cipher))
         .sessionCacheSize(0)
         .sessionTimeout(0)
         .build();

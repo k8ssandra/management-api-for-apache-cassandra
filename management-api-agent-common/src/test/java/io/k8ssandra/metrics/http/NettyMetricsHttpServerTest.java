@@ -5,6 +5,7 @@
  */
 package io.k8ssandra.metrics.http;
 
+import static java.util.Collections.singletonList;
 import static org.awaitility.Awaitility.await;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -42,6 +43,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.WatchService;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLException;
@@ -55,6 +57,8 @@ import org.junit.rules.TemporaryFolder;
 public class NettyMetricsHttpServerTest {
   // Java 11's macOS WatchService polls directories at a ten-second interval.
   private static final int RELOAD_TIMEOUT_SECONDS = 30;
+  private static final String TLS_13_AES_128 = "TLS_AES_128_GCM_SHA256";
+  private static final String TLS_13_AES_256 = "TLS_AES_256_GCM_SHA384";
 
   @Rule public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -214,37 +218,45 @@ public class NettyMetricsHttpServerTest {
   }
 
   @Test
-  public void minVersionUnsetAcceptsTls12() throws Exception {
-    startWithMinVersion(null);
-    assertEquals(original.cert(), scrape(client, "TLSv1.2"));
-    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
+  public void unrestrictedAcceptsTls12And13() throws Exception {
+    startRestricted(null, null);
+    assertEquals(original.cert(), scrape(client, "TLSv1.2", null));
+    assertEquals(original.cert(), scrape(client, "TLSv1.3", null));
+    assertEquals(original.cert(), scrape(client, "TLSv1.3", TLS_13_AES_128));
   }
 
   @Test
-  public void minVersion12AcceptsTls12And13() throws Exception {
-    startWithMinVersion("1.2");
-    assertEquals(original.cert(), scrape(client, "TLSv1.2"));
-    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
+  public void refusesOtherProtocols() throws Exception {
+    startRestricted(singletonList("TLSv1.3"), null);
+    assertEquals(original.cert(), scrape(client, "TLSv1.3", null));
+    assertThrows(SSLException.class, () -> scrape(client, "TLSv1.2", null));
   }
 
   @Test
-  public void minVersion13RefusesTls12() throws Exception {
-    startWithMinVersion("1.3");
-    assertEquals(original.cert(), scrape(client, "TLSv1.3"));
-    assertThrows(SSLException.class, () -> scrape(client, "TLSv1.2"));
+  public void refusesOtherCipherSuites() throws Exception {
+    startRestricted(singletonList("TLSv1.3"), singletonList(TLS_13_AES_256));
+    assertEquals(original.cert(), scrape(client, "TLSv1.3", TLS_13_AES_256));
+    assertThrows(SSLException.class, () -> scrape(client, "TLSv1.3", TLS_13_AES_128));
   }
 
   @Test
-  public void invalidMinVersionFailsStart() throws Exception {
-    assertThrows(RuntimeException.class, () -> startWithMinVersion("1.1"));
+  public void invalidTlsSettingsFailStart() throws Exception {
+    assertThrows(RuntimeException.class, () -> startRestricted(singletonList("TLSv1.1"), null));
+    assertThrows(RuntimeException.class, () -> startRestricted(null, singletonList("unknown")));
   }
 
-  private void startWithMinVersion(String minVersion) throws Exception {
+  private void startRestricted(List<String> acceptedProtocols, List<String> cipherSuites)
+      throws Exception {
     Path dir = temporaryFolder.newFolder().toPath();
     copy(original.certificate().toPath(), dir.resolve("tls.crt"));
     copy(original.privateKey().toPath(), dir.resolve("tls.key"));
     copy(client.certificate().toPath(), dir.resolve("ca.crt"));
-    start(dir.resolve("tls.crt"), dir.resolve("tls.key"), dir.resolve("ca.crt"), minVersion);
+    start(
+        dir.resolve("tls.crt"),
+        dir.resolve("tls.key"),
+        dir.resolve("ca.crt"),
+        acceptedProtocols,
+        cipherSuites);
   }
 
   private void writeSecret(Path dir, Identity server) throws Exception {
@@ -255,16 +267,18 @@ public class NettyMetricsHttpServerTest {
   }
 
   private NettyMetricsHttpServer start(Path cert, Path key, Path ca) {
-    return start(cert, key, ca, null);
+    return start(cert, key, ca, null, null);
   }
 
-  private NettyMetricsHttpServer start(Path cert, Path key, Path ca, String minVersion) {
+  private NettyMetricsHttpServer start(
+      Path cert, Path key, Path ca, List<String> acceptedProtocols, List<String> cipherSuites) {
     TLSConfiguration tls = mock(TLSConfiguration.class);
     if (cert != null) {
       when(tls.getTlsCertPath()).thenReturn(cert.toString());
       when(tls.getTlsKeyPath()).thenReturn(key.toString());
       when(tls.getCaCertPath()).thenReturn(ca.toString());
-      when(tls.getMinVersion()).thenReturn(minVersion);
+      when(tls.getAcceptedProtocols()).thenReturn(acceptedProtocols);
+      when(tls.getCipherSuites()).thenReturn(cipherSuites);
     }
     EndpointConfiguration endpoint = mock(EndpointConfiguration.class);
     when(endpoint.getHost()).thenReturn("127.0.0.1");
@@ -278,10 +292,11 @@ public class NettyMetricsHttpServerTest {
   }
 
   private X509Certificate scrape(Identity identity) throws Exception {
-    return scrape(identity, null);
+    return scrape(identity, null, null);
   }
 
-  private X509Certificate scrape(Identity identity, String protocol) throws Exception {
+  private X509Certificate scrape(Identity identity, String protocol, String cipher)
+      throws Exception {
     SslContextBuilder builder =
         SslContextBuilder.forClient()
             .sslProvider(SslProvider.JDK)
@@ -296,6 +311,9 @@ public class NettyMetricsHttpServerTest {
       socket.setSoTimeout(3000);
       if (protocol != null) {
         socket.setEnabledProtocols(new String[] {protocol});
+      }
+      if (cipher != null) {
+        socket.setEnabledCipherSuites(new String[] {cipher});
       }
       socket.startHandshake();
       socket

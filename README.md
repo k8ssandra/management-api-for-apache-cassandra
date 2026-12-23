@@ -379,24 +379,35 @@ The above would run a Cassandra 4.0.15 image with Management API listening on po
 ### TLS
 
 The Cassandra and DSE images enable HTTPS with client certificate authentication when `MGMT_API_TLS_CA_CERT_FILE`,
-`MGMT_API_TLS_CERT_FILE` and `MGMT_API_TLS_KEY_FILE` are set. Set `MGMT_API_TLS_MIN_VERSION` to `1.3` to refuse
-TLS 1.2 and older (`1.2` allows TLS 1.2 and 1.3). When it is unset, the JVM's default protocols are used. Images
-older than this option ignore the variable and keep accepting TLS 1.2. If the JVM does not support TLS 1.3, `1.3`
-stops the Management API from starting instead of falling back to TLS 1.2.
+`MGMT_API_TLS_CERT_FILE` and `MGMT_API_TLS_KEY_FILE` are set. Two optional, comma-separated lists restrict what the
+listener accepts:
 
-The agent's metrics endpoint takes the same setting as `min_version` under `endpoint.tls` in
-`metrics-collector.yaml`:
+* `MGMT_API_TLS_ACCEPTED_PROTOCOLS`: `TLSv1.2` and/or `TLSv1.3`. Set it to `TLSv1.3` to refuse TLS 1.2.
+* `MGMT_API_TLS_CIPHER_SUITES`: Java cipher suite names, for example `TLS_AES_256_GCM_SHA384`. TLS 1.2 and TLS 1.3
+  use different suites, so the list needs at least one for each accepted protocol. TLS 1.2 suites must also match the
+  key type of the server certificate.
+
+When a list is unset, the defaults of the JVM and Netty are used. The Management API does not start if the JVM does
+not support one of the values, or if an accepted protocol has no cipher suite. Images older than these options ignore
+the variables. Everything that calls the Management API has to support the remaining protocols and suites, including
+cass-operator and the container's probes.
+
+The agent's metrics endpoint takes the same settings under `endpoint.tls` in `metrics-collector.yaml`:
 
     endpoint:
       tls:
         ca.crt: /etc/ssl/ca.crt
         tls.crt: /etc/ssl/tls.crt
         tls.key: /etc/ssl/tls.key
-        min_version: "1.3"
+        accepted_protocols:
+          - TLSv1.3
+        cipher_suites:
+          - TLS_AES_256_GCM_SHA384
 
-The metrics endpoint runs inside the database's JVM, so `1.3` needs that JVM to support TLS 1.3; otherwise the
-endpoint does not start. Agents older than this option fail to read a `metrics-collector.yaml` that contains
-`min_version`. Newer agents ignore keys they do not know.
+The metrics endpoint runs inside the database's JVM. If that JVM does not support one of the values, the endpoint logs
+the error and does not start. When `cipher_suites` is set, the endpoint uses the JVM's own TLS implementation, because
+Netty's native one cannot restrict TLS 1.3 cipher suites. Agents older than these options fail to read a
+`metrics-collector.yaml` that contains them. Newer agents ignore keys they do not know.
 
 ### Virtual tables (Cassandra 5.0 and newer)
 
@@ -697,7 +708,8 @@ Once the tag is pushed, the release process will start and build the Docker imag
                     [ {-K | --no-keep-alive} <no_keep_alive> ]
                     [ {-p | --pidfile} <pidfile> ]
                     {-S | --cassandra-socket | --db-socket} <db_unix_socket_file>
-                    [ --tls-min-version <tls_min_version> ]
+                    [ --tls-accepted-protocols <tls_accepted_protocols> ]
+                    [ --tls-cipher-suites <tls_cipher_suites> ]
                     [ --tlscacert <tls_ca_cert_file> ]
                     [ --tlscert <tls_cert_file> ] [ --tlskey <tls_key_file> ]
 
@@ -739,10 +751,15 @@ Once the tag is pushed, the release process will start and build the Docker imag
                 readable and writable.
 
 
-            --tls-min-version <tls_min_version>
-                Minimum TLS protocol version for the HTTPS listener: 1.2 or 1.3.
-                Requires the TLS certificate options. When unset, the TLS
-                provider's default protocols are used.
+            --tls-accepted-protocols <tls_accepted_protocols>
+                Comma-separated TLS protocols the HTTPS listener accepts:
+                TLSv1.2, TLSv1.3. Requires the TLS certificate options. When
+                unset, the defaults are used.
+
+            --tls-cipher-suites <tls_cipher_suites>
+                Comma-separated TLS cipher suites the HTTPS listener accepts,
+                for example TLS_AES_256_GCM_SHA384. Requires the TLS certificate
+                options. When unset, the defaults are used.
 
             --tlscacert <tls_ca_cert_file>
                 Path to trust certs signed only by this CA
