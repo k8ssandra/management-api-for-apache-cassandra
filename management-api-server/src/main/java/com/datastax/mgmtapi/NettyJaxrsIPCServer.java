@@ -36,7 +36,7 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
   private final EventLoopGroup eventLoopGroup;
   private final File socketFile;
   // Runs the REST calls, same size as in NettyJaxrsServer
-  private volatile EventExecutorGroup eventExecutor;
+  private final EventExecutorGroup eventExecutor = new DefaultEventExecutorGroup(16);
   private Map<ChannelOption, Object> channelOptions = Collections.emptyMap();
   private List<ChannelHandler> httpChannelHandlers = Collections.emptyList();
 
@@ -72,8 +72,6 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
     synchronized (activeServerRef) {
       IPCController activeServer = activeServerRef.get();
       if (activeServer != null && activeServer.isActive()) return this;
-
-      eventExecutor = new DefaultEventExecutorGroup(16);
 
       if (activeServer != null) {
         activeServer.start();
@@ -116,7 +114,7 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
     synchronized (activeServerRef) {
       IPCController activeServer = activeServerRef.get();
       if (activeServer != null) activeServer.stop();
-      if (eventExecutor != null) eventExecutor.shutdownGracefully();
+      eventExecutor.shutdownGracefully();
     }
   }
 
