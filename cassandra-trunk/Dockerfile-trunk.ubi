@@ -64,7 +64,9 @@ RUN tar xzf /jdk-${JDK_MAJOR}.tar.gz -C /opt && \
     rm -f /jdk-${JDK_MAJOR}.tar.gz
 
 #############################################################
-FROM --platform=$BUILDPLATFORM maven:3-eclipse-temurin-11 AS cass-builder-base
+# Stay on Maven 3.9: Cassandra's mvn-install target hard-codes maven-install-plugin 2.3.1, which needs
+# org.apache.maven.project.validation.ModelValidator, and Maven 3.10.3 no longer ships that class.
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-11 AS cass-builder-base
 WORKDIR /build
 RUN set -x \
     && apt-get update \
@@ -113,7 +115,7 @@ RUN set -x \
 
 #############################################################
 # Build the Management API
-FROM --platform=$BUILDPLATFORM maven:3-eclipse-temurin-11 AS mgmtapi-setup
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-11 AS mgmtapi-setup
 
 WORKDIR /
 

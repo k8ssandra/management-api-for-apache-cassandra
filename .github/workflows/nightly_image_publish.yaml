@@ -42,6 +42,17 @@ jobs:
         run: |
           echo "COMMITSHA=$(git rev-parse --short ${{ inputs.sha }})" >> $GITHUB_ENV
           echo "CASSANDRA_BRANCH=${{ inputs.branch }}" >> $GITHUB_ENV
+      # Dockerfile-6.0.ubi is pinned to a released Cassandra tag by default. This workflow builds the branch head (or the
+      # requested commit) instead, so it has to pass the version that Cassandra's build.xml has there.
+      - name: Get Cassandra 6.0 version
+        if: ${{ matrix.cassandra-version == '6.0' }}
+        env:
+          CASSANDRA_REF: ${{ github.event_name == 'schedule' && 'cassandra-6.0' || (inputs.sha != 'HEAD' && inputs.sha || inputs.branch) }}
+        run: |
+          BASE_VERSION=$(curl -fsSL "https://raw.githubusercontent.com/apache/cassandra/${CASSANDRA_REF}/build.xml" \
+            | sed -n 's/.*name="base.version" value="\([^"]*\)".*/\1/p')
+          test -n "${BASE_VERSION}"
+          echo "CASSANDRA_VERSION=${BASE_VERSION}-SNAPSHOT" >> $GITHUB_ENV
       - name: Setup Docker scheduled meta
         if: ${{ github.event_name == 'schedule' }}
         id: meta_schedule
@@ -108,6 +119,9 @@ jobs:
           tags: ${{ steps.meta_schedule.outputs.tags }}
           platforms: linux/amd64,linux/arm64
           target: cassandra
+          build-args: |
+            COMMITSHA=HEAD
+            CASSANDRA_VERSION=${{ env.CASSANDRA_VERSION }}
       - name: Publish on-demand ${{ matrix.cassandra-version }} to Registry
         if: ${{ github.event_name == 'workflow_dispatch' && matrix.cassandra-version == '7.0'}}
         uses: docker/build-push-action@v7
@@ -129,4 +143,7 @@ jobs:
           tags: ${{ steps.meta_on_demand.outputs.tags }}
           platforms: linux/amd64,linux/arm64
           target: cassandra
-          build-args: COMMITSHA=${{ env.COMMITSHA }}, CASSANDRA_BRANCH=${{ env.CASSANDRA_BRANCH }}
+          build-args: |
+            COMMITSHA=${{ env.COMMITSHA }}
+            CASSANDRA_BRANCH=${{ env.CASSANDRA_BRANCH }}
+            CASSANDRA_VERSION=${{ env.CASSANDRA_VERSION }}
