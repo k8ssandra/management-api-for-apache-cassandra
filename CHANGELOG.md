@@ -10,6 +10,7 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+* [BUGFIX] (no ticket) Slow REST calls no longer block other requests, such as liveness and readiness probes, when TLS or the unix socket is used
 
 ## v0.1.133 [2026-12-14]
 * [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images
