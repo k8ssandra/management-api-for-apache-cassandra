@@ -138,4 +138,35 @@ public interface CassandraAPI {
     throw new UnsupportedOperationException(
         "Identity-to-role operations are only supported on HCD CC5 and Cassandra 5.0 or newer");
   }
+
+  /** Whether running compaction and repair jobs can be cancelled on this runtime. */
+  default boolean supportsJobCancellation() {
+    return false;
+  }
+
+  /**
+   * Requests a stop for the currently running compaction tasks that match the given filters.
+   *
+   * @param keyspaces keyspaces to match, all keyspaces if empty
+   * @param tables tables to match, all tables of the keyspaces if empty
+   * @param operationTypes names of the {@link org.apache.cassandra.db.compaction.OperationType}s to
+   *     match
+   * @return the number of compaction tasks that were requested to stop
+   */
+  default int stopCompactions(
+      Collection<String> keyspaces, Collection<String> tables, Collection<String> operationTypes) {
+    throw new UnsupportedOperationException(
+        "Stopping compactions is only supported on Cassandra 5.0 or newer");
+  }
+
+  /**
+   * Stops the running repair sessions started by the given repair command.
+   *
+   * @param cmd the repair command number returned by repairAsync
+   * @return the number of repair sessions that were stopped
+   */
+  default int stopRepair(int cmd) {
+    throw new UnsupportedOperationException(
+        "Stopping a single repair is only supported on Cassandra 5.0 or newer");
+  }
 }

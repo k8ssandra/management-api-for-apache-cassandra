@@ -204,6 +204,88 @@ public class K8OperatorResources extends BaseResources {
         });
   }
 
+  @POST
+  @Path("/ops/executor/job/cancel")
+  @Operation(
+      summary =
+          "Cancels the job with the supplied Job ID. Queued jobs are cancelled immediately. Running"
+              + " compaction, cleanup, scrub, upgradesstables, garbagecollect and repair jobs are"
+              + " stopped on Cassandra 5.0 and newer, the job status turns to CANCELLED once the"
+              + " operation has stopped.",
+      operationId = "cancelJob")
+  @Produces(MediaType.TEXT_PLAIN)
+  @ApiResponse(
+      responseCode = "200",
+      description = "Queued job was cancelled",
+      content =
+          @Content(
+              mediaType = MediaType.TEXT_PLAIN,
+              schema = @Schema(implementation = String.class),
+              examples = @ExampleObject(value = "CANCELLED")))
+  @ApiResponse(
+      responseCode = "202",
+      description = "Running job is being stopped",
+      content =
+          @Content(
+              mediaType = MediaType.TEXT_PLAIN,
+              schema = @Schema(implementation = String.class),
+              examples = @ExampleObject(value = "CANCEL_REQUESTED")))
+  @ApiResponse(
+      responseCode = "400",
+      description = "Running job can not be cancelled",
+      content =
+          @Content(
+              mediaType = MediaType.TEXT_PLAIN,
+              schema = @Schema(implementation = String.class),
+              examples = @ExampleObject(value = "NOT_CANCELLABLE")))
+  @ApiResponse(
+      responseCode = "404",
+      description = "Job not found",
+      content =
+          @Content(
+              mediaType = MediaType.TEXT_PLAIN,
+              schema = @Schema(implementation = String.class),
+              examples = @ExampleObject(value = "NOT_FOUND")))
+  @ApiResponse(
+      responseCode = "409",
+      description = "Job has already finished",
+      content =
+          @Content(
+              mediaType = MediaType.TEXT_PLAIN,
+              schema = @Schema(implementation = String.class),
+              examples = @ExampleObject(value = "ALREADY_FINISHED")))
+  public Response cancelJob(
+      @Parameter(required = true) @QueryParam(value = "job_id") String jobId) {
+    return handle(
+        () -> {
+          String result =
+              ResponseTools.getSingleRowStringResponse(
+                  app.dbUnixSocketFile, app.cqlService, "CALL NodeOps.cancelJob(?)", jobId);
+          Response.Status status;
+          switch (String.valueOf(result)) {
+            case "CANCELLED":
+              status = Response.Status.OK;
+              break;
+            case "CANCEL_REQUESTED":
+              status = Response.Status.ACCEPTED;
+              break;
+            case "NOT_CANCELLABLE":
+              status = Response.Status.BAD_REQUEST;
+              break;
+            case "NOT_FOUND":
+              status = Response.Status.NOT_FOUND;
+              break;
+            case "ALREADY_FINISHED":
+              status = Response.Status.CONFLICT;
+              break;
+            default:
+              status = Response.Status.INTERNAL_SERVER_ERROR;
+              break;
+          }
+          return Response.status(status).entity(result).build();
+        });
+  }
+
   @GET
   @Path("/ops/executor/job")
   @Operation(summary = "Returns Job details for the supplied Job ID", operationId = "getJobStatus")

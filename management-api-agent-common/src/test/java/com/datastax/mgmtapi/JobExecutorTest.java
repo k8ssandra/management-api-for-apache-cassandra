@@ -31,6 +31,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.management.Notification;
 import javax.management.NotificationFilter;
 import javax.management.NotificationListener;
@@ -246,6 +248,161 @@ public class JobExecutorTest {
       logger.detachAppender(listAppender);
       listAppender.stop();
     }
+  }
+
+  @Test
+  public void testCancelUnknownJob() {
+    assertEquals(JobExecutor.CancelResult.NOT_FOUND, jobExecutor.cancel("missing"));
+  }
+
+  @Test
+  public void testCancelFinishedJob() throws Exception {
+    Pair<String, CompletableFuture<Void>> submitted = jobExecutor.submit("cleanup", () -> {});
+    submitted.right.get(5, TimeUnit.SECONDS);
+
+    assertEquals(JobExecutor.CancelResult.ALREADY_FINISHED, jobExecutor.cancel(submitted.left));
+    assertEquals(Job.JobStatus.COMPLETED, jobExecutor.getJobWithId(submitted.left).getStatus());
+  }
+
+  @Test
+  public void testCancelQueuedJobNeverRunsIt() throws Exception {
+    CountDownLatch blockerStarted = new CountDownLatch(1);
+    CountDownLatch releaseBlocker = new CountDownLatch(1);
+    Pair<String, CompletableFuture<Void>> blocker =
+        jobExecutor.submit(
+            "cleanup",
+            () -> {
+              blockerStarted.countDown();
+              await(releaseBlocker);
+            });
+    assertTrue(blockerStarted.await(5, TimeUnit.SECONDS));
+
+    AtomicBoolean queuedRan = new AtomicBoolean();
+    Pair<String, CompletableFuture<Void>> queued =
+        jobExecutor.submit("flush", () -> queuedRan.set(true));
+
+    assertEquals(JobExecutor.CancelResult.CANCELLED, jobExecutor.cancel(queued.left));
+    Job queuedJob = jobExecutor.getJobWithId(queued.left);
+    assertEquals(Job.JobStatus.CANCELLED, queuedJob.getStatus());
+    assertTrue(queuedJob.getFinishedTime() > 0);
+
+    releaseBlocker.countDown();
+    blocker.right.get(5, TimeUnit.SECONDS);
+    queued.right.get(5, TimeUnit.SECONDS);
+
+    assertFalse(queuedRan.get());
+    assertEquals(0, queuedJob.getStartTime());
+    assertEquals(Job.JobStatus.CANCELLED, queuedJob.getStatus());
+    assertEquals(Job.JobStatus.COMPLETED, jobExecutor.getJobWithId(blocker.left).getStatus());
+  }
+
+  @Test
+  public void testCancelRunningJobWithoutCanceller() throws Exception {
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    Pair<String, CompletableFuture<Void>> submitted =
+        jobExecutor.submit(
+            "move",
+            () -> {
+              started.countDown();
+              await(release);
+            });
+    assertTrue(started.await(5, TimeUnit.SECONDS));
+
+    assertEquals(JobExecutor.CancelResult.NOT_CANCELLABLE, jobExecutor.cancel(submitted.left));
+
+    release.countDown();
+    submitted.right.get(5, TimeUnit.SECONDS);
+    Job job = jobExecutor.getJobWithId(submitted.left);
+    assertFalse(job.isCancelRequested());
+    assertEquals(Job.JobStatus.COMPLETED, job.getStatus());
+  }
+
+  @Test
+  public void testCancelRunningJobInvokesCancellerUntilJobStops() throws Exception {
+    CountDownLatch started = new CountDownLatch(1);
+    // Mimics an operation that starts new tasks after the previous ones were stopped, so the
+    // canceller has to be invoked more than once
+    CountDownLatch stopped = new CountDownLatch(3);
+    AtomicInteger cancellerCalls = new AtomicInteger();
+    AtomicBoolean sawCancelled = new AtomicBoolean();
+    Pair<String, CompletableFuture<Void>> submitted =
+        jobExecutor.submit(
+            "CLEANUP",
+            isCancelled -> {
+              started.countDown();
+              await(stopped);
+              sawCancelled.set(isCancelled.getAsBoolean());
+              throw new RuntimeException("Compaction interrupted");
+            },
+            () -> {
+              cancellerCalls.incrementAndGet();
+              stopped.countDown();
+            });
+    assertTrue(started.await(5, TimeUnit.SECONDS));
+
+    assertEquals(JobExecutor.CancelResult.CANCEL_REQUESTED, jobExecutor.cancel(submitted.left));
+    // A second request must not start another canceller loop
+    assertEquals(JobExecutor.CancelResult.CANCEL_REQUESTED, jobExecutor.cancel(submitted.left));
+
+    submitted.right.get(5, TimeUnit.SECONDS);
+    Job job = jobExecutor.getJobWithId(submitted.left);
+    assertTrue(sawCancelled.get());
+    assertEquals(Job.JobStatus.CANCELLED, job.getStatus());
+    assertTrue(job.getFinishedTime() > 0);
+    assertEquals(JobExecutor.CancelResult.ALREADY_FINISHED, jobExecutor.cancel(submitted.left));
+
+    // The canceller loop ends once the job has finished
+    int callsAfterFinish = cancellerCalls.get();
+    Thread.sleep(JobExecutor.CANCEL_RETRY_INTERVAL_MS * 3);
+    assertTrue(cancellerCalls.get() <= callsAfterFinish + 1);
+  }
+
+  @Test
+  public void testCancelledJobThatCompletesNormallyIsCompleted() throws Exception {
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    Pair<String, CompletableFuture<Void>> submitted =
+        jobExecutor.submit(
+            "CLEANUP",
+            isCancelled -> {
+              started.countDown();
+              await(release);
+            },
+            release::countDown);
+    assertTrue(started.await(5, TimeUnit.SECONDS));
+
+    assertEquals(JobExecutor.CancelResult.CANCEL_REQUESTED, jobExecutor.cancel(submitted.left));
+    submitted.right.get(5, TimeUnit.SECONDS);
+
+    assertEquals(Job.JobStatus.COMPLETED, jobExecutor.getJobWithId(submitted.left).getStatus());
+  }
+
+  @Test
+  public void testCancelRepairJob() throws Exception {
+    Job job = jobExecutor.createJob("repair", "repair-13");
+    CountDownLatch cancellerCalled = new CountDownLatch(1);
+    job.setCanceller(cancellerCalled::countDown);
+    repairListener.handleNotification(
+        createRepairNotification(13, ProgressEventType.START, "started"), null);
+
+    assertEquals(JobExecutor.CancelResult.CANCEL_REQUESTED, jobExecutor.cancel("repair-13"));
+    assertTrue(cancellerCalled.await(5, TimeUnit.SECONDS));
+
+    repairListener.handleNotification(
+        createRepairNotification(13, ProgressEventType.ERROR, "terminated"), null);
+    repairListener.handleNotification(
+        createRepairNotification(13, ProgressEventType.COMPLETE, "finished with error"), null);
+
+    assertEquals(Job.JobStatus.CANCELLED, job.getStatus());
+    assertEquals("terminated", job.getError().getMessage());
+    assertTrue(job.getFinishedTime() > 0);
+  }
+
+  @Test
+  public void testRepairJobWithoutCancellerIsNotCancellable() {
+    jobExecutor.createJob("repair", "repair-14");
+    assertEquals(JobExecutor.CancelResult.NOT_CANCELLABLE, jobExecutor.cancel("repair-14"));
   }
 
   private void assertFailedJob(

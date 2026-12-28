@@ -15,7 +15,8 @@ public class Job {
   public enum JobStatus {
     ERROR,
     COMPLETED,
-    WAITING;
+    WAITING,
+    CANCELLED;
   }
 
   private String jobId;
@@ -25,6 +26,13 @@ public class Job {
   private volatile long startTime;
   private volatile long finishedTime;
   private volatile Throwable error;
+
+  // Set when the job sits in the JobExecutor queue, cleared when it starts running
+  private boolean queued;
+  private volatile boolean cancelRequested;
+  // Stops the running operation; called repeatedly until the job finishes. Null if the running
+  // operation can't be cancelled.
+  private volatile Runnable canceller;
 
   public static final class StatusChange {
     private final ProgressEventType status;
@@ -117,5 +125,51 @@ public class Job {
 
   public void setStartTime(long startTime) {
     this.startTime = startTime;
+  }
+
+  public boolean isCancelRequested() {
+    return cancelRequested;
+  }
+
+  public Runnable getCanceller() {
+    return canceller;
+  }
+
+  public void setCanceller(Runnable canceller) {
+    this.canceller = canceller;
+  }
+
+  synchronized void markQueued() {
+    queued = true;
+  }
+
+  /**
+   * Moves a queued job to running state.
+   *
+   * @return false if the job was cancelled while it was still queued and must not run
+   */
+  synchronized boolean markStarted() {
+    queued = false;
+    if (cancelRequested) {
+      return false;
+    }
+    startTime = System.currentTimeMillis();
+    return true;
+  }
+
+  /** Requests cancellation of the job, if it is still queued or its running operation allows it. */
+  synchronized JobExecutor.CancelResult requestCancel() {
+    if (status != JobStatus.WAITING) {
+      return JobExecutor.CancelResult.ALREADY_FINISHED;
+    }
+    if (queued) {
+      cancelRequested = true;
+      return JobExecutor.CancelResult.CANCELLED;
+    }
+    if (canceller == null) {
+      return JobExecutor.CancelResult.NOT_CANCELLABLE;
+    }
+    cancelRequested = true;
+    return JobExecutor.CancelResult.CANCEL_REQUESTED;
   }
 }

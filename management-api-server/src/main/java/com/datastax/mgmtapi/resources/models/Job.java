@@ -16,7 +16,8 @@ public class Job implements Serializable {
   public enum JobStatus {
     ERROR,
     COMPLETED,
-    WAITING;
+    WAITING,
+    CANCELLED;
   }
 
   @JsonProperty(value = "id")

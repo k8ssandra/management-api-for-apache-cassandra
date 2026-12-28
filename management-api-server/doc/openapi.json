@@ -453,6 +453,77 @@
         "summary" : "Returns Job details for the supplied Job ID"
       }
     },
+    "/api/v0/ops/executor/job/cancel" : {
+      "post" : {
+        "operationId" : "cancelJob",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "job_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "CANCELLED",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Queued job was cancelled"
+          },
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "CANCEL_REQUESTED",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Running job is being stopped"
+          },
+          "400" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "NOT_CANCELLABLE",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Running job can not be cancelled"
+          },
+          "404" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "NOT_FOUND",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job not found"
+          },
+          "409" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "ALREADY_FINISHED",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job has already finished"
+          }
+        },
+        "summary" : "Cancels the job with the supplied Job ID. Queued jobs are cancelled immediately. Running compaction, cleanup, scrub, upgradesstables, garbagecollect and repair jobs are stopped on Cassandra 5.0 and newer, the job status turns to CANCELLED once the operation has stopped."
+      }
+    },
     "/api/v0/ops/keyspace" : {
       "get" : {
         "operationId" : "listKeyspaces",
@@ -2348,7 +2419,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "ERROR", "COMPLETED", "WAITING" ]
+            "enum" : [ "ERROR", "COMPLETED", "WAITING", "CANCELLED" ]
           },
           "status_changes" : {
             "type" : "array",
