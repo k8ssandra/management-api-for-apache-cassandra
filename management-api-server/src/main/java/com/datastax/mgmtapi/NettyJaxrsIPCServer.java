@@ -16,15 +16,16 @@ import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpRequestDecoder;
 import io.netty.handler.codec.http.HttpResponseEncoder;
 import io.netty.handler.timeout.IdleStateHandler;
+import io.netty.util.concurrent.DefaultEventExecutorGroup;
 import io.netty.util.concurrent.EventExecutorGroup;
 import java.io.File;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jboss.resteasy.plugins.server.netty.NettyJaxrsServer;
 import org.jboss.resteasy.plugins.server.netty.RequestDispatcher;
+import org.jboss.resteasy.plugins.server.netty.RequestHandler;
 import org.jboss.resteasy.plugins.server.netty.RestEasyHttpRequestDecoder;
 import org.jboss.resteasy.plugins.server.netty.RestEasyHttpResponseEncoder;
 import org.jboss.resteasy.util.EmbeddedServerHelper;
@@ -34,7 +35,8 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
 
   private final EventLoopGroup eventLoopGroup;
   private final File socketFile;
-  private volatile EventExecutorGroup requestExecutor;
+  // Runs the REST calls, same size as in NettyJaxrsServer
+  private volatile EventExecutorGroup eventExecutor;
   private Map<ChannelOption, Object> channelOptions = Collections.emptyMap();
   private List<ChannelHandler> httpChannelHandlers = Collections.emptyList();
 
@@ -71,10 +73,7 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
       IPCController activeServer = activeServerRef.get();
       if (activeServer != null && activeServer.isActive()) return this;
 
-      // Created here and not in the constructor, because a stopped server can be started again.
-      if (requestExecutor == null) {
-        requestExecutor = OffLoopRequestHandler.newExecutor("mgmtapi-ipc-request");
-      }
+      eventExecutor = new DefaultEventExecutorGroup(16);
 
       if (activeServer != null) {
         activeServer.start();
@@ -117,10 +116,7 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
     synchronized (activeServerRef) {
       IPCController activeServer = activeServerRef.get();
       if (activeServer != null) activeServer.stop();
-      if (requestExecutor != null) {
-        requestExecutor.shutdownGracefully();
-        requestExecutor = null;
-      }
+      if (eventExecutor != null) eventExecutor.shutdownGracefully();
     }
   }
 
@@ -142,7 +138,6 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
       channelPipeline.addLast("idleStateHandler", new IdleStateHandler(0, 0, idleTimeout));
     }
 
-    channelPipeline.addLast(
-        requestExecutor, new OffLoopRequestHandler(dispatcher, idleTimeout, TimeUnit.SECONDS));
+    channelPipeline.addLast(eventExecutor, new RequestHandler(dispatcher));
   }
 }

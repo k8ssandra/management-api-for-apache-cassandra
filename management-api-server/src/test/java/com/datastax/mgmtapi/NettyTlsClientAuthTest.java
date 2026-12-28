@@ -233,7 +233,8 @@ public class NettyTlsClientAuthTest {
                 .sessionTimeout(0)
                 .build();
 
-    NettyJaxrsServer netty = new NettyJaxrsTLSServer(serverSslCtx);
+    NettyJaxrsTLSServer netty = new NettyJaxrsTLSServer(serverSslCtx);
+    NettyHttpOverIPCTest.assertSeparateRequestExecutor(netty::setupHandlers);
     ResteasyDeployment deployment = new ResteasyDeploymentImpl();
     netty.setDeployment(deployment);
     netty.setPort(TestPortProvider.getPort());
