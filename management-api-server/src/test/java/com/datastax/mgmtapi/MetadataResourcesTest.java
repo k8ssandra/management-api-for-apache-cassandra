@@ -7,6 +7,7 @@ package com.datastax.mgmtapi;
 
 import static com.datastax.mgmtapi.K8OperatorResourcesTest.setup;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -46,9 +47,26 @@ public class MetadataResourcesTest {
     assertEquals("1.2.3", featureSet.getCassandraVersion());
     assertEquals("", featureSet.getMgmtVersion());
     assertTrue(featureSet.getFeatures().size() > 0);
+    assertFalse(featureSet.getFeatures().contains(FeatureSet.Feature.CMS));
+  }
+
+  @Test
+  public void testFeatureSetIncludesCmsOnCassandra6() throws Exception {
+    MockHttpResponse response =
+        getMockHttpResponse(setup(), "/metadata/versions/features", "6.0-alpha3-SNAPSHOT");
+    FeatureSet featureSet =
+        new ObjectMapper().readValue(response.getContentAsString(), FeatureSet.class);
+
+    assertTrue(featureSet.getFeatures().contains(FeatureSet.Feature.CMS));
   }
 
   private MockHttpResponse getMockHttpResponse(K8OperatorResourcesTest.Context context, String path)
+      throws URISyntaxException, ConnectionClosedException {
+    return getMockHttpResponse(context, path, "1.2.3");
+  }
+
+  private MockHttpResponse getMockHttpResponse(
+      K8OperatorResourcesTest.Context context, String path, String releaseVersion)
       throws URISyntaxException, ConnectionClosedException {
     ResultSet mockResultSet = mock(ResultSet.class);
     Row mockRow = mock(Row.class);
@@ -58,7 +76,7 @@ public class MetadataResourcesTest {
 
     when(mockResultSet.one()).thenReturn(mockRow);
 
-    when(mockRow.getString(0)).thenReturn("1.2.3");
+    when(mockRow.getString(0)).thenReturn(releaseVersion);
 
     MockHttpResponse response = context.invoke(request);
 

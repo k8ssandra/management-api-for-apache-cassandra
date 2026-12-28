@@ -98,6 +98,29 @@ public abstract class BaseResources {
     return false;
   }
 
+  /** Returns true if the running Cassandra (or DSE, HCD) is of the given major version or newer. */
+  protected boolean isCassandraVersionAtLeast(int major) throws ConnectionClosedException {
+    return isVersionAtLeast(
+        ResponseTools.getSingleRowStringResponse(
+            app.dbUnixSocketFile, app.cqlService, CASSANDRA_VERSION_CQL_STRING),
+        major);
+  }
+
+  protected static boolean isVersionAtLeast(String releaseVersion, int major) {
+    if (releaseVersion == null) {
+      return false;
+    }
+    try {
+      return Integer.parseInt(releaseVersion.split("\\.", 2)[0]) >= major;
+    } catch (NumberFormatException e) {
+      return false;
+    }
+  }
+
+  protected static Response emptyRequestBodyResponse() {
+    return Response.status(Response.Status.BAD_REQUEST).entity("Request body is empty").build();
+  }
+
   protected String getServerTypeName() {
     return serverTypeName;
   }

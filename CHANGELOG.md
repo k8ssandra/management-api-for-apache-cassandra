@@ -10,6 +10,8 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+* [FEATURE] Add endpoints for initializing and reconfiguring the Cluster Metadata Service, which are required to finish an upgrade to Cassandra 6.0
+* [BUGFIX] Return joining and departed nodes from the endpoint states with Cassandra 6.0, like with the earlier versions
 
 ## v0.1.133 [2026-12-14]
 * [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images

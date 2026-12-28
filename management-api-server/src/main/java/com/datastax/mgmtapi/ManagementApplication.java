@@ -12,6 +12,7 @@ import com.datastax.mgmtapi.resources.LifecycleResources;
 import com.datastax.mgmtapi.resources.MetadataResources;
 import com.datastax.mgmtapi.resources.NodeOpsResources;
 import com.datastax.mgmtapi.resources.TableOpsResources;
+import com.datastax.mgmtapi.resources.v1.CmsResources;
 import com.datastax.mgmtapi.resources.v2.RepairResourcesV2;
 import com.datastax.mgmtapi.resources.v2.TokenResourcesV2;
 import com.google.common.collect.ImmutableSet;
@@ -68,6 +69,7 @@ public class ManagementApplication extends Application {
             new com.datastax.mgmtapi.resources.v1.TableOpsResources(this),
             new AuthResources(this),
             new com.datastax.mgmtapi.resources.v1.AuthResources(this),
+            new CmsResources(this),
             new RepairResourcesV2(this),
             new TokenResourcesV2(this),
             new OpenApiResource(),

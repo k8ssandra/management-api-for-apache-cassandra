@@ -394,6 +394,44 @@ each job. `job_events` are emitted by the repair jobs only at this point.
 
 Both tables read only and only expose data from the local node. Jobs and their events disappear if the cache is full or node is restarted.
 
+### Upgrading to Cassandra 6.0
+
+Cassandra 6.0 keeps schema, tokens and cluster membership in the Cluster Metadata Service (CMS), which runs on a few of the
+cluster's nodes. Upgrading the nodes does not enable it. Until it is initialized, schema changes fail, and so do topology
+changes such as adding or decommissioning a node.
+
+1. Upgrade every node to 6.0. The `cms` feature is listed by `GET /api/v0/metadata/versions/features` on upgraded nodes.
+2. Call `POST /api/v1/ops/cms/initialize` on one node. It fails without changing anything if a node is down or still runs
+   the older version. A node which can't be brought back can be left out with `?ignored_endpoint=<address>`.
+3. That node is now the only CMS member. Add more with `POST /api/v1/ops/cms/reconfigure`, for example 3 in a datacenter:
+
+```sh
+curl -XPOST -H 'Content-Type: application/json' http://localhost:8080/api/v1/ops/cms/reconfigure \
+  -d '{"replication_settings": [{"dc_name": "dc1", "replication_factor": 3}]}'
+```
+
+4. Check the outcome with `GET /api/v1/ops/cms`. `service_state` is `GOSSIP` before the initialization and `LOCAL` (member)
+   or `REMOTE` (not a member) after it.
+
+Things to know when automating this:
+
+* Compare the number of `members` with what you want. `needs_reconfiguration` is `false` also for a single member.
+* All the changes return a job id for `GET /api/v0/ops/executor/job?job_id=<id>`. Jobs are lost when the node restarts, so
+  trust the CMS status over the job status.
+* While a member is being added, every metadata change needs a majority of the existing members and one more node. With one or
+  two members, this blocks all schema and topology changes if the node being added goes down, and
+  `POST /api/v1/ops/cms/reconfigure/cancel` can't complete until that node returns. Make sure the nodes are up before adding members.
+* After a cancellation, the job of the cancelled reconfiguration ends with an error.
+* If a reconfiguration was interrupted, `reconfiguration` is present in the status. Continue it with
+  `POST /api/v1/ops/cms/reconfigure/resume`.
+* If an initialization was interrupted, `initiator` can remain in the status. Clear it with
+  `POST /api/v1/ops/cms/initialize/abort?initiator=<address>` before trying again.
+
+Other differences from Cassandra 5.0:
+
+* Resetting or reloading the local schema does nothing, since the schema is no longer exchanged between the nodes.
+* Pre-release versions are reported differently in the endpoint states, for example `6.0.0-alpha3.SNAPSHOT`.
+
 ## Usage with DSE
 
 Please see the [DSE 6.8 README](management-api-agent-dse-6.8/README.md) or the

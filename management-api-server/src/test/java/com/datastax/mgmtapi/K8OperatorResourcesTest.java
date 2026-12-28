@@ -40,6 +40,7 @@ import com.datastax.mgmtapi.resources.models.RepairRequest;
 import com.datastax.mgmtapi.resources.models.ReplicationSetting;
 import com.datastax.mgmtapi.resources.models.ScrubRequest;
 import com.datastax.mgmtapi.resources.models.TakeSnapshotRequest;
+import com.datastax.mgmtapi.resources.v1.CmsResources;
 import com.datastax.oss.driver.api.core.cql.ResultSet;
 import com.datastax.oss.driver.api.core.cql.Row;
 import com.datastax.oss.driver.api.core.metadata.schema.ClusteringOrder;
@@ -108,6 +109,7 @@ public class K8OperatorResourcesTest {
         .dispatcher
         .getRegistry()
         .addSingletonResource(new com.datastax.mgmtapi.resources.v1.AuthResources(app));
+    context.dispatcher.getRegistry().addSingletonResource(new CmsResources(app));
     context.dispatcher.getRegistry().addSingletonResource(new K8OperatorResources(app));
     context.dispatcher.getRegistry().addSingletonResource(new KeyspaceOpsResources(app));
     context

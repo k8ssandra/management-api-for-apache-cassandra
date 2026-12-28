@@ -6,6 +6,7 @@
 package com.datastax.mgmtapi.shim;
 
 import com.datastax.mgmtapi.shims.CassandraAPI;
+import com.datastax.mgmtapi.shims.CmsStatus;
 import com.datastax.mgmtapi.shims.RpcStatementShim;
 import com.datastax.mgmtapi.virtual.ManagementApiVirtualKeyspace;
 import com.google.common.base.Supplier;
@@ -24,6 +25,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,16 +59,21 @@ import org.apache.cassandra.locator.ReplicaPlans;
 import org.apache.cassandra.locator.SeedProvider;
 import org.apache.cassandra.schema.KeyspaceMetadata;
 import org.apache.cassandra.schema.KeyspaceParams;
+import org.apache.cassandra.schema.ReplicationParams;
+import org.apache.cassandra.schema.SchemaConstants;
 import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.streaming.SessionInfo;
 import org.apache.cassandra.streaming.StreamManager;
 import org.apache.cassandra.streaming.StreamState;
 import org.apache.cassandra.streaming.management.StreamStateCompositeData;
+import org.apache.cassandra.tcm.CMSOperations;
 import org.apache.cassandra.tcm.ClusterMetadata;
 import org.apache.cassandra.tcm.ClusterMetadataService;
 import org.apache.cassandra.tcm.compatibility.TokenRingUtils;
 import org.apache.cassandra.tcm.membership.Location;
 import org.apache.cassandra.tcm.membership.NodeId;
+import org.apache.cassandra.tcm.migration.CMSInitializationRequest;
+import org.apache.cassandra.tcm.migration.Election;
 import org.apache.cassandra.transport.Server;
 import org.apache.cassandra.transport.UnixSocketServer60x;
 import org.apache.cassandra.utils.FBUtilities;
@@ -325,8 +332,13 @@ public class CassandraAPI60x implements CassandraAPI {
 
     IPartitioner partitioner = DatabaseDescriptor.getPartitioner();
 
-    for (InetAddressAndPort endpoint : ClusterMetadata.current().directory.allJoinedEndpoints()) {
-      EndpointState state = Gossiper.instance.getEndpointStateForEndpoint(endpoint);
+    // Every node gossip knows, as on earlier versions. The cluster metadata directory would leave
+    // out
+    // nodes which are still joining or have left.
+    for (Map.Entry<InetAddressAndPort, EndpointState> entry :
+        Gossiper.instance.getEndpointStates().entrySet()) {
+      InetAddressAndPort endpoint = entry.getKey();
+      EndpointState state = entry.getValue();
       Map<String, String> states = new HashMap<>();
       for (Map.Entry<ApplicationState, VersionedValue> s : state.states()) {
         String value =
@@ -463,5 +475,99 @@ public class CassandraAPI60x implements CassandraAPI {
         "DELETE FROM system_auth.identity_to_role WHERE identity = ?",
         CassandraAuthorizer.authWriteConsistencyLevel(),
         identity);
+  }
+
+  @Override
+  public CmsStatus getCmsStatus() {
+    ClusterMetadata metadata = ClusterMetadata.current();
+    Map<String, String> description = CMSOperations.instance.describeCMS();
+
+    CmsStatus status = new CmsStatus();
+    status.serviceState = description.get(CMSOperations.SERVICE_STATE);
+    status.cmsId = description.get(CMSOperations.CMS_ID);
+    status.member = Boolean.parseBoolean(description.get(CMSOperations.IS_MEMBER));
+    status.needsReconfiguration =
+        Boolean.parseBoolean(description.get(CMSOperations.NEEDS_RECONFIGURATION));
+    status.migrating = Boolean.parseBoolean(description.get(CMSOperations.IS_MIGRATING));
+    status.epoch = Long.parseLong(description.get(CMSOperations.EPOCH));
+    status.localPending = Integer.parseInt(description.get(CMSOperations.LOCAL_PENDING));
+    status.commitsPaused = Boolean.parseBoolean(description.get(CMSOperations.COMMITS_PAUSED));
+
+    status.members = new HashMap<>();
+    for (NodeId nodeId : metadata.fullCMSMemberIds()) {
+      status.members.put(
+          String.valueOf(nodeId.id()), metadata.directory.endpoint(nodeId).getHostAddressAndPort());
+    }
+
+    status.replication = new HashMap<>();
+    // The metadata keyspace is only created when the CMS is initialized
+    metadata
+        .schema
+        .maybeGetKeyspaceMetadata(SchemaConstants.METADATA_KEYSPACE_NAME)
+        .map(keyspace -> keyspace.params.replication)
+        .filter(ReplicationParams::isMeta)
+        .ifPresent(
+            replication ->
+                replication.options.forEach(
+                    (dc, rf) -> status.replication.put(dc, Integer.valueOf(rf))));
+
+    // Once the initiator starts committing it replaces itself with a marker that has no endpoint
+    CMSInitializationRequest.Initiator initiator = Election.instance.initiator();
+    if (initiator != null && initiator.endpoint != null) {
+      status.initiator = initiator.endpoint.getHostAddressAndPort();
+    }
+
+    Map<String, List<String>> reconfiguration = CMSOperations.instance.reconfigureCMSStatus();
+    status.reconfiguring = reconfiguration != null;
+    if (reconfiguration == null) reconfiguration = Collections.emptyMap();
+    status.reconfigurationActive =
+        addressesOf(reconfiguration, "ACTIVE").stream().findFirst().orElse(null);
+    status.reconfigurationAdditions = addressesOf(reconfiguration, "ADDITIONS");
+    status.reconfigurationRemovals = addressesOf(reconfiguration, "REMOVALS");
+    return status;
+  }
+
+  /** Strips the "hostname/" prefix Cassandra prints, so all addresses have the same format. */
+  private static List<String> addressesOf(Map<String, List<String>> reconfiguration, String key) {
+    return reconfiguration.getOrDefault(key, Collections.emptyList()).stream()
+        .map(address -> address.substring(address.lastIndexOf('/') + 1))
+        .collect(Collectors.toList());
+  }
+
+  @Override
+  public void initializeCms(List<String> ignoredEndpoints) {
+    CMSOperations.instance.initializeCMS(ignoredEndpoints);
+  }
+
+  @Override
+  public void abortCmsInitialization(String initiator) {
+    CMSOperations.instance.abortInitialization(initiator);
+  }
+
+  @Override
+  public void reconfigureCms(Map<String, Integer> replication) {
+    CMSOperations.instance.reconfigureCMS(replication);
+    checkCmsReconfigurationFinished();
+  }
+
+  @Override
+  public void resumeCmsReconfiguration() {
+    CMSOperations.instance.resumeReconfigureCms();
+    checkCmsReconfigurationFinished();
+  }
+
+  /** Cassandra returns normally if it gave up waiting for other nodes to catch up. */
+  private static void checkCmsReconfigurationFinished() {
+    Map<String, List<String>> remaining = CMSOperations.instance.reconfigureCMSStatus();
+    if (remaining != null) {
+      throw new IllegalStateException(
+          "CMS reconfiguration has not finished and must be resumed or cancelled. Remaining: "
+              + remaining);
+    }
+  }
+
+  @Override
+  public void cancelCmsReconfiguration() {
+    CMSOperations.instance.cancelReconfigureCms();
   }
 }
