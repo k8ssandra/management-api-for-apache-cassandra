@@ -381,6 +381,7 @@ jobs:
           - 'PortOverrideIT'
           - 'MetricsIT'
           - 'AuditLogIT'
+          - 'JobCancellationIT'
         exclude:
           - cassandra-version: '5.0'
             base-platform: 'ubuntu'
@@ -657,6 +658,7 @@ jobs:
           - 'PortOverrideIT'
           - 'MetricsIT'
           - 'AuditLogIT'
+          - 'JobCancellationIT'
     steps:
       - uses: actions/checkout@v6
       - name: Set up JDK 11

@@ -886,6 +886,37 @@ public class K8OperatorResourcesTest {
     assertEquals("{}", json);
   }
 
+  @Test
+  public void testCancelJob() throws Exception {
+    assertCancelJobResponse("CANCELLED", HttpStatus.SC_OK);
+    assertCancelJobResponse("CANCEL_REQUESTED", HttpStatus.SC_ACCEPTED);
+    assertCancelJobResponse("NOT_CANCELLABLE", HttpStatus.SC_BAD_REQUEST);
+    assertCancelJobResponse("NOT_FOUND", HttpStatus.SC_NOT_FOUND);
+    assertCancelJobResponse("ALREADY_FINISHED", HttpStatus.SC_CONFLICT);
+  }
+
+  private void assertCancelJobResponse(String cancelResult, int expectedStatus) throws Exception {
+    Context context = setup();
+    ResultSet mockResultSet = mock(ResultSet.class);
+    when(context.cqlService.executePreparedStatement(any(), anyString(), anyString()))
+        .thenReturn(mockResultSet);
+    Row mockRow = mock(Row.class);
+    when(mockResultSet.one()).thenReturn(mockRow);
+    when(mockRow.getString(0)).thenReturn(cancelResult);
+
+    MockHttpRequest request =
+        MockHttpRequest.post(
+                ROOT_PATH + "/ops/executor/job/cancel?job_id=0fe65b47-98c2-47d8-9c3c-5810c9988e10")
+            .accept(MediaType.TEXT_PLAIN);
+    MockHttpResponse response = context.invoke(request);
+
+    Assert.assertEquals(expectedStatus, response.getStatus());
+    assertEquals(cancelResult, response.getContentAsString());
+    verify(context.cqlService)
+        .executePreparedStatement(
+            any(), eq("CALL NodeOps.cancelJob(?)"), eq("0fe65b47-98c2-47d8-9c3c-5810c9988e10"));
+  }
+
   private MockHttpResponse getJobStatusWithId(Context context, String path)
       throws URISyntaxException {
     MockHttpRequest request =

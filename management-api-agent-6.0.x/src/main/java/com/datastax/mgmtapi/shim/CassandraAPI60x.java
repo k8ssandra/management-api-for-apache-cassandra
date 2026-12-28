@@ -36,6 +36,7 @@ import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.cql3.QueryProcessor;
 import org.apache.cassandra.db.ConsistencyLevel;
 import org.apache.cassandra.db.Keyspace;
+import org.apache.cassandra.db.compaction.CompactionInfo;
 import org.apache.cassandra.db.compaction.CompactionManager;
 import org.apache.cassandra.dht.IPartitioner;
 import org.apache.cassandra.dht.Range;
@@ -55,8 +56,11 @@ import org.apache.cassandra.locator.InetAddressAndPort;
 import org.apache.cassandra.locator.K8SeedProvider60x;
 import org.apache.cassandra.locator.ReplicaPlans;
 import org.apache.cassandra.locator.SeedProvider;
+import org.apache.cassandra.repair.RepairSession;
+import org.apache.cassandra.repair.state.CoordinatorState;
 import org.apache.cassandra.schema.KeyspaceMetadata;
 import org.apache.cassandra.schema.KeyspaceParams;
+import org.apache.cassandra.service.ActiveRepairService;
 import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.streaming.SessionInfo;
 import org.apache.cassandra.streaming.StreamManager;
@@ -71,6 +75,7 @@ import org.apache.cassandra.transport.Server;
 import org.apache.cassandra.transport.UnixSocketServer60x;
 import org.apache.cassandra.utils.FBUtilities;
 import org.apache.cassandra.utils.JVMStabilityInspector;
+import org.apache.cassandra.utils.TimeUUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -463,5 +468,63 @@ public class CassandraAPI60x implements CassandraAPI {
         "DELETE FROM system_auth.identity_to_role WHERE identity = ?",
         CassandraAuthorizer.authWriteConsistencyLevel(),
         identity);
+  }
+
+  @Override
+  public boolean supportsJobCancellation() {
+    return true;
+  }
+
+  @Override
+  public int stopCompactions(
+      Collection<String> keyspaces, Collection<String> tables, Collection<String> operationTypes) {
+    int stopped = 0;
+    for (CompactionInfo.Holder holder : CompactionManager.instance.active.getCompactions()) {
+      CompactionInfo info = holder.getCompactionInfo();
+      if (!operationTypes.contains(info.getTaskType().name())
+          || (!keyspaces.isEmpty() && !info.getKeyspace().filter(keyspaces::contains).isPresent())
+          || (!tables.isEmpty() && !info.getTable().filter(tables::contains).isPresent())) {
+        continue;
+      }
+      if (!holder.isStopRequested()) {
+        logger.info("Stopping compaction task {}", info);
+        holder.stop();
+        stopped++;
+      }
+    }
+    return stopped;
+  }
+
+  @Override
+  public int stopRepair(int cmd) {
+    ActiveRepairService repairService = ActiveRepairService.instance();
+    Set<TimeUUID> sessionIds = new HashSet<>();
+    for (CoordinatorState coordinator : repairService.coordinators()) {
+      if (coordinator.cmd == cmd) {
+        sessionIds.addAll(coordinator.getSessionIds());
+      }
+    }
+    if (sessionIds.isEmpty()) {
+      return 0;
+    }
+
+    Map<TimeUUID, RepairSession> sessions;
+    try {
+      Field sessionsField = FBUtilities.getProtectedField(ActiveRepairService.class, "sessions");
+      sessions = (Map<TimeUUID, RepairSession>) sessionsField.get(repairService);
+    } catch (IllegalAccessException e) {
+      throw new RuntimeException("Unable to access active repair sessions", e);
+    }
+
+    int stopped = 0;
+    for (TimeUUID sessionId : sessionIds) {
+      RepairSession session = sessions.get(sessionId);
+      if (session != null) {
+        logger.info("Stopping repair session {} of repair command #{}", sessionId, cmd);
+        session.forceShutdown(new IOException("Repair command #" + cmd + " was cancelled"));
+        stopped++;
+      }
+    }
+    return stopped;
   }
 }

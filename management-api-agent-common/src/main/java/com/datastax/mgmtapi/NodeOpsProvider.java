@@ -39,8 +39,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import javax.management.openmbean.CompositeDataSupport;
 import javax.management.openmbean.TabularData;
@@ -68,6 +70,9 @@ public class NodeOpsProvider {
   public static JobExecutor service = new JobExecutor();
 
   public static final String RPC_CLASS_NAME = "NodeOps";
+
+  // Not available as an OperationType constant in all supported Cassandra versions
+  private static final String MAJOR_COMPACTION = "MAJOR_COMPACTION";
 
   private static final DataTypeCqlNameParser DATA_TYPE_PARSER = new DataTypeCqlNameParser();
 
@@ -97,6 +102,8 @@ public class NodeOpsProvider {
     if (jobWithId.getStatus() == Job.JobStatus.ERROR) {
       logger.error("Task " + jobId + " execution failed", jobWithId.getError());
       resultMap.put("error", jobWithId.getError().getLocalizedMessage());
+    } else if (jobWithId.getStatus() == Job.JobStatus.CANCELLED && jobWithId.getError() != null) {
+      resultMap.put("error", jobWithId.getError().getLocalizedMessage());
     }
 
     List<Map<String, String>> statusChanges = new ArrayList<>();
@@ -117,6 +124,12 @@ public class NodeOpsProvider {
     }
 
     return resultMap;
+  }
+
+  @Rpc(name = "cancelJob")
+  public String cancelJob(@RpcParam(name = "job_id") String jobId) {
+    logger.debug("Cancelling job {}", jobId);
+    return service.cancel(jobId).name();
   }
 
   @Rpc(name = "setFullQuerylog")
@@ -275,6 +288,46 @@ public class NodeOpsProvider {
     return jobPair.left;
   }
 
+  private String submitCancellableJob(
+      String operationName,
+      JobExecutor.CancellableOperation operation,
+      Runnable canceller,
+      boolean async) {
+    Pair<String, CompletableFuture<Void>> jobPair =
+        service.submit(operationName, operation, canceller);
+
+    if (!async) {
+      jobPair.right.join();
+    }
+
+    return jobPair.left;
+  }
+
+  /**
+   * Returns a canceller that stops the running compaction tasks of the given type on the given
+   * keyspaces and tables, or null if the runtime does not support stopping them.
+   */
+  private static Runnable compactionCanceller(
+      List<String> keyspaces, List<String> tables, String... operationTypes) {
+    if (!ShimLoader.instance.get().supportsJobCancellation()) {
+      return null;
+    }
+    // A blank keyspace name makes Cassandra process all keyspaces
+    final List<String> keyspaceList =
+        keyspaces.stream().anyMatch(k -> k == null || k.isEmpty())
+            ? Collections.emptyList()
+            : keyspaces;
+    final List<String> tableList = tables == null ? Collections.emptyList() : tables;
+    final List<String> typeNames = Arrays.asList(operationTypes);
+    return () -> ShimLoader.instance.get().stopCompactions(keyspaceList, tableList, typeNames);
+  }
+
+  private static void throwIfCancelled(BooleanSupplier isCancelled) {
+    if (isCancelled.getAsBoolean()) {
+      throw new CancellationException("Job was cancelled");
+    }
+  }
+
   @Rpc(name = "upgradeSSTables")
   public String upgradeSSTables(
       @RpcParam(name = "keyspaceName") String keyspaceName,
@@ -292,9 +345,10 @@ public class NodeOpsProvider {
       keyspaces.add(keyspaceName);
     }
 
-    Runnable upgradeOperation =
-        () -> {
+    JobExecutor.CancellableOperation upgradeOperation =
+        isCancelled -> {
           for (String keyspace : keyspaces) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -309,7 +363,11 @@ public class NodeOpsProvider {
         };
 
     // Send to background execution and return job number
-    return submitJob(OperationType.UPGRADE_SSTABLES.name(), upgradeOperation, async);
+    return submitCancellableJob(
+        OperationType.UPGRADE_SSTABLES.name(),
+        upgradeOperation,
+        compactionCanceller(keyspaces, tableNames, OperationType.UPGRADE_SSTABLES.name()),
+        async);
   }
 
   @Rpc(name = "forceKeyspaceCleanup")
@@ -328,9 +386,10 @@ public class NodeOpsProvider {
       keyspaces.add(keyspaceName);
     }
 
-    Runnable cleanupOperation =
-        () -> {
+    JobExecutor.CancellableOperation cleanupOperation =
+        isCancelled -> {
           for (String keyspace : keyspaces) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -344,7 +403,11 @@ public class NodeOpsProvider {
         };
 
     // Send to background execution and return job number
-    return submitJob(OperationType.CLEANUP.name(), cleanupOperation, async);
+    return submitCancellableJob(
+        OperationType.CLEANUP.name(),
+        cleanupOperation,
+        compactionCanceller(keyspaces, tables, OperationType.CLEANUP.name()),
+        async);
   }
 
   @Rpc(name = "forceKeyspaceCompactionForTokenRange")
@@ -364,9 +427,10 @@ public class NodeOpsProvider {
       keyspaces.add(keyspaceName);
     }
 
-    Runnable compactionOperation =
-        () -> {
+    JobExecutor.CancellableOperation compactionOperation =
+        isCancelled -> {
           for (String keyspace : keyspaces) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -379,7 +443,12 @@ public class NodeOpsProvider {
           }
         };
 
-    return submitJob(OperationType.COMPACTION.name(), compactionOperation, async);
+    return submitCancellableJob(
+        OperationType.COMPACTION.name(),
+        compactionOperation,
+        compactionCanceller(
+            keyspaces, tableNames, OperationType.COMPACTION.name(), MAJOR_COMPACTION),
+        async);
   }
 
   @Rpc(name = "forceKeyspaceCompaction")
@@ -398,9 +467,10 @@ public class NodeOpsProvider {
       keyspaces.add(keyspaceName);
     }
 
-    Runnable compactionOperation =
-        () -> {
+    JobExecutor.CancellableOperation compactionOperation =
+        isCancelled -> {
           for (String keyspace : keyspaces) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -413,7 +483,12 @@ public class NodeOpsProvider {
           }
         };
 
-    return submitJob(OperationType.COMPACTION.name(), compactionOperation, async);
+    return submitCancellableJob(
+        OperationType.COMPACTION.name(),
+        compactionOperation,
+        compactionCanceller(
+            keyspaces, tableNames, OperationType.COMPACTION.name(), MAJOR_COMPACTION),
+        async);
   }
 
   @Rpc(name = "getCompactions")
@@ -438,9 +513,10 @@ public class NodeOpsProvider {
 
     final List<String> keyspaceList = keyspaces;
 
-    Runnable garbageCollectOperation =
-        () -> {
+    JobExecutor.CancellableOperation garbageCollectOperation =
+        isCancelled -> {
           for (String keyspace : keyspaceList) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -453,7 +529,11 @@ public class NodeOpsProvider {
           }
         };
 
-    return submitJob(OperationType.GARBAGE_COLLECT.name(), garbageCollectOperation, async);
+    return submitCancellableJob(
+        OperationType.GARBAGE_COLLECT.name(),
+        garbageCollectOperation,
+        compactionCanceller(keyspaceList, tableNames, OperationType.GARBAGE_COLLECT.name()),
+        async);
   }
 
   @Rpc(name = "loadNewSSTables")
@@ -514,9 +594,10 @@ public class NodeOpsProvider {
 
     final List<String> keyspaceList = keyspaces;
 
-    Runnable scrubOperation =
-        () -> {
+    JobExecutor.CancellableOperation scrubOperation =
+        isCancelled -> {
           for (String keyspace : keyspaceList) {
+            throwIfCancelled(isCancelled);
             try {
               ShimLoader.instance
                   .get()
@@ -535,7 +616,11 @@ public class NodeOpsProvider {
             }
           }
         };
-    return submitJob(OperationType.SCRUB.name(), scrubOperation, async);
+    return submitCancellableJob(
+        OperationType.SCRUB.name(),
+        scrubOperation,
+        compactionCanceller(keyspaceList, tables, OperationType.SCRUB.name()),
+        async);
   }
 
   @Rpc(name = "forceUserDefinedCompaction")
@@ -888,6 +973,9 @@ public class NodeOpsProvider {
 
     String jobId = String.format("repair-%d", repairJobId);
     final Job job = service.createJob("repair", jobId);
+    if (ShimLoader.instance.get().supportsJobCancellation()) {
+      job.setCanceller(() -> ShimLoader.instance.get().stopRepair(repairJobId));
+    }
 
     if (repairJobId == 0) {
       // Job is done and won't continue
