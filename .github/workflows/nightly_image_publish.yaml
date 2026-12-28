@@ -24,32 +24,32 @@ jobs:
       matrix:
         cassandra-version: ['6.0', '7.0']
     runs-on: ubuntu-latest
+    env:
+      # The Cassandra branch this matrix entry builds: the requested one for on-demand runs, else the version's own branch
+      CASSANDRA_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || (matrix.cassandra-version == '6.0' && 'cassandra-6.0' || 'trunk') }}
     steps:
-      - name: Checkout Cassandra
-        id: checkout_cassandra
-        uses: actions/checkout@v6
-        with:
-          repository: 'apache/cassandra'
-      - name: Get scheduled Cassandra COMMIT SHA
-        if: ${{ github.event_name == 'schedule' }}
-        id: get_sha_scheduled
+      # The Dockerfiles clone only CASSANDRA_BRANCH, so the commit has to be on that branch. Only the commit history is
+      # fetched here, no files. COMMITSHA is the full SHA, as a short one could be ambiguous in the Dockerfiles' full clone.
+      - name: Get Cassandra COMMIT SHA
+        env:
+          CASSANDRA_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || 'HEAD' }}
         run: |
-          echo "COMMITSHA=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-          echo "CASSANDRA_BRANCH=trunk" >> $GITHUB_ENV
-      - name: Get on-demand Cassandra COMMIT SHA
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        id: get_sha_on_demand
-        run: |
-          echo "COMMITSHA=$(git rev-parse --short ${{ inputs.sha }})" >> $GITHUB_ENV
-          echo "CASSANDRA_BRANCH=${{ inputs.branch }}" >> $GITHUB_ENV
+          CASSANDRA_GIT="${RUNNER_TEMP}/cassandra.git"
+          git clone --quiet --bare --filter=tree:0 --single-branch -b "${CASSANDRA_BRANCH}" https://github.com/apache/cassandra.git "${CASSANDRA_GIT}"
+          cd "${CASSANDRA_GIT}"
+          COMMITSHA=$(git rev-parse --verify "${CASSANDRA_SHA}^{commit}")
+          if ! git merge-base --is-ancestor "${COMMITSHA}" HEAD; then
+            echo "::error::Commit ${COMMITSHA} is not on the Cassandra branch ${CASSANDRA_BRANCH}"
+            exit 1
+          fi
+          echo "COMMITSHA=${COMMITSHA}" >> $GITHUB_ENV
+          echo "COMMITSHA_SHORT=$(git rev-parse --short=7 "${COMMITSHA}")" >> $GITHUB_ENV
       # Dockerfile-6.0.ubi is pinned to a released Cassandra tag by default. This workflow builds the branch head (or the
       # requested commit) instead, so it has to pass the version that Cassandra's build.xml has there.
       - name: Get Cassandra 6.0 version
         if: ${{ matrix.cassandra-version == '6.0' }}
-        env:
-          CASSANDRA_REF: ${{ github.event_name == 'schedule' && 'cassandra-6.0' || (inputs.sha != 'HEAD' && inputs.sha || inputs.branch) }}
         run: |
-          BASE_VERSION=$(curl -fsSL "https://raw.githubusercontent.com/apache/cassandra/${CASSANDRA_REF}/build.xml" \
+          BASE_VERSION=$(curl -fsSL "https://raw.githubusercontent.com/apache/cassandra/${COMMITSHA}/build.xml" \
             | sed -n 's/.*name="base.version" value="\([^"]*\)".*/\1/p')
           test -n "${BASE_VERSION}"
           echo "CASSANDRA_VERSION=${BASE_VERSION}-SNAPSHOT" >> $GITHUB_ENV
@@ -66,7 +66,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=schedule,pattern={{date 'YYYYMMDD'}}
-            type=raw,value=${{ env.COMMITSHA }}
+            type=raw,value=${{ env.COMMITSHA_SHORT }}
       - name: Setup Docker on demand meta
         if: ${{ github.event_name == 'workflow_dispatch' }}
         id: meta_on_demand
@@ -76,7 +76,7 @@ jobs:
           flavor: |
             prefix=${{ matrix.cassandra-version }}-
           tags: |
-            type=raw,value=${{ env.CASSANDRA_BRANCH }}-${{ env.COMMITSHA }}
+            type=raw,value=${{ env.CASSANDRA_BRANCH }}-${{ env.COMMITSHA_SHORT }}
       - name: Checkout Management API
         uses: actions/checkout@v6
       - name: Set up QEMU
@@ -109,6 +109,8 @@ jobs:
           tags: ${{ steps.meta_schedule.outputs.tags }}
           platforms: linux/amd64,linux/arm64
           target: cassandra
+          build-args: |
+            COMMITSHA=${{ env.COMMITSHA }}
       - name: Publish scheduled ${{ matrix.cassandra-version }} to Registry
         if: ${{ github.event_name == 'schedule' && matrix.cassandra-version == '6.0'}}
         uses: docker/build-push-action@v7
@@ -120,7 +122,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           target: cassandra
           build-args: |
-            COMMITSHA=HEAD
+            COMMITSHA=${{ env.COMMITSHA }}
             CASSANDRA_VERSION=${{ env.CASSANDRA_VERSION }}
       - name: Publish on-demand ${{ matrix.cassandra-version }} to Registry
         if: ${{ github.event_name == 'workflow_dispatch' && matrix.cassandra-version == '7.0'}}
@@ -132,7 +134,9 @@ jobs:
           tags: ${{ steps.meta_on_demand.outputs.tags }}
           platforms: linux/amd64,linux/arm64
           target: cassandra
-          build-args: COMMITSHA=${{ env.COMMITSHA }}, CASSANDRA_BRANCH=${{ env.CASSANDRA_BRANCH }}
+          build-args: |
+            COMMITSHA=${{ env.COMMITSHA }}
+            CASSANDRA_BRANCH=${{ env.CASSANDRA_BRANCH }}
       - name: Publish on-demand ${{ matrix.cassandra-version }} to Registry
         if: ${{ github.event_name == 'workflow_dispatch' && matrix.cassandra-version == '6.0'}}
         uses: docker/build-push-action@v7
