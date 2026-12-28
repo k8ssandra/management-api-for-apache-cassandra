@@ -27,6 +27,16 @@ public class JobExecutor {
   private static final Logger logger = LoggerFactory.getLogger(JobExecutor.class);
 
   ExecutorService executorService = Executors.newFixedThreadPool(1);
+
+  // For jobs which stop another job, these can't wait for their turn behind the job they stop
+  private final ExecutorService controlExecutorService =
+      Executors.newSingleThreadExecutor(
+          runnable -> {
+            Thread thread = new Thread(runnable, "mgmtapi-control-jobs");
+            thread.setDaemon(true);
+            return thread;
+          });
+
   Cache<String, Job> jobCache = CacheBuilder.newBuilder().recordStats().maximumSize(1000).build();
 
   public JobExecutor() {
@@ -104,6 +114,16 @@ public class JobExecutor {
   }
 
   public Pair<String, CompletableFuture<Void>> submit(String jobType, Runnable runnable) {
+    return submit(jobType, runnable, executorService);
+  }
+
+  /** Submits a job which doesn't wait for the jobs given to {@link #submit(String, Runnable)}. */
+  public Pair<String, CompletableFuture<Void>> submitControl(String jobType, Runnable runnable) {
+    return submit(jobType, runnable, controlExecutorService);
+  }
+
+  private Pair<String, CompletableFuture<Void>> submit(
+      String jobType, Runnable runnable, ExecutorService executor) {
     // Where do I create the job details? Here? Add it to the Cache first?
     // Update the status on the callbacks and do nothing else?
 
@@ -116,7 +136,7 @@ public class JobExecutor {
                   job.setStartTime(System.currentTimeMillis());
                   runnable.run();
                 },
-                executorService)
+                executor)
             .thenAccept(
                 empty -> {
                   job.setStatus(Job.JobStatus.COMPLETED);

@@ -1613,6 +1613,175 @@
         "summary" : "Creates or updates an identity-to-role mapping"
       }
     },
+    "/api/v1/ops/cms" : {
+      "get" : {
+        "operationId" : "getCmsStatus",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CmsStatusResponse"
+                }
+              }
+            },
+            "description" : "Cluster Metadata Service state"
+          },
+          "400" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "Cluster Metadata Service operations are only supported on Cassandra 6.0 or newer",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Unsupported Cassandra version"
+          }
+        },
+        "summary" : "Returns the state of the Cluster Metadata Service as this node sees it"
+      }
+    },
+    "/api/v1/ops/cms/initialize" : {
+      "post" : {
+        "operationId" : "initializeCms",
+        "parameters" : [ {
+          "description" : "Address of a node to leave out because it is down, can be repeated. Any metadata changes only that node knows about are lost.",
+          "in" : "query",
+          "name" : "ignored_endpoint",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "34034d36-3c1e-4bdb-8a8f-f92291a64cb3",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job ID for successfully scheduled initialization"
+          },
+          "400" : {
+            "description" : "Unsupported Cassandra version"
+          }
+        },
+        "summary" : "Finishes the upgrade to Cassandra 6.0 by initializing the Cluster Metadata Service, with this node as its only member. Run it on one node after every node has been upgraded. This operation returns immediately with a job id."
+      }
+    },
+    "/api/v1/ops/cms/initialize/abort" : {
+      "post" : {
+        "operationId" : "abortCmsInitialization",
+        "parameters" : [ {
+          "description" : "Address of the node which started the initialization, as reported by the CMS status",
+          "in" : "query",
+          "name" : "initiator",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "34034d36-3c1e-4bdb-8a8f-f92291a64cb3",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job ID for successfully scheduled abort"
+          },
+          "400" : {
+            "description" : "Missing initiator or unsupported Cassandra version"
+          }
+        },
+        "summary" : "Clears an initialization which was interrupted, for example because its initiator died, so that it can be started again. This operation returns immediately with a job id."
+      }
+    },
+    "/api/v1/ops/cms/reconfigure" : {
+      "post" : {
+        "operationId" : "reconfigureCms",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CmsReconfigureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "34034d36-3c1e-4bdb-8a8f-f92291a64cb3",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job ID for successfully scheduled reconfiguration"
+          },
+          "400" : {
+            "description" : "Invalid input or unsupported Cassandra version"
+          }
+        },
+        "summary" : "Changes the number of Cluster Metadata Service members in each datacenter. This operation returns immediately with a job id."
+      }
+    },
+    "/api/v1/ops/cms/reconfigure/cancel" : {
+      "post" : {
+        "operationId" : "cancelCmsReconfiguration",
+        "responses" : {
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "34034d36-3c1e-4bdb-8a8f-f92291a64cb3",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job ID for successfully scheduled cancellation"
+          },
+          "400" : {
+            "description" : "Unsupported Cassandra version"
+          }
+        },
+        "summary" : "Cancels an unfinished Cluster Metadata Service reconfiguration. With fewer than three members, the node being added must be up for this to succeed; otherwise it is retried until that node returns. This operation returns immediately with a job id."
+      }
+    },
+    "/api/v1/ops/cms/reconfigure/resume" : {
+      "post" : {
+        "operationId" : "resumeCmsReconfiguration",
+        "responses" : {
+          "202" : {
+            "content" : {
+              "text/plain" : {
+                "example" : "34034d36-3c1e-4bdb-8a8f-f92291a64cb3",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Job ID for successfully scheduled resume"
+          },
+          "400" : {
+            "description" : "Unsupported Cassandra version"
+          }
+        },
+        "summary" : "Resumes an interrupted Cluster Metadata Service reconfiguration. This operation returns immediately with a job id."
+      }
+    },
     "/api/v1/ops/keyspace/cleanup" : {
       "post" : {
         "operationId" : "cleanup_v1",
@@ -2116,6 +2285,116 @@
   },
   "components" : {
     "schemas" : {
+      "CmsMember" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "type" : "string",
+            "example" : "10.244.1.4:7000"
+          },
+          "node_id" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "address", "node_id" ]
+      },
+      "CmsReconfiguration" : {
+        "type" : "object",
+        "description" : "Unfinished reconfiguration, missing if there is none",
+        "properties" : {
+          "active" : {
+            "type" : "string",
+            "description" : "Address of the node being added at the moment"
+          },
+          "additions" : {
+            "type" : "array",
+            "description" : "Addresses of nodes still to be added",
+            "items" : {
+              "type" : "string",
+              "description" : "Addresses of nodes still to be added"
+            }
+          },
+          "removals" : {
+            "type" : "array",
+            "description" : "Addresses of nodes still to be removed",
+            "items" : {
+              "type" : "string",
+              "description" : "Addresses of nodes still to be removed"
+            }
+          }
+        },
+        "required" : [ "additions", "removals" ]
+      },
+      "CmsReconfigureRequest" : {
+        "type" : "object",
+        "properties" : {
+          "replication_settings" : {
+            "type" : "array",
+            "description" : "Number of CMS members in each datacenter. Datacenters which are not listed get no members.",
+            "items" : {
+              "$ref" : "#/components/schemas/ReplicationSetting"
+            }
+          }
+        },
+        "required" : [ "replication_settings" ]
+      },
+      "CmsStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cms_id" : {
+            "type" : "string"
+          },
+          "commits_paused" : {
+            "type" : "boolean"
+          },
+          "epoch" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "initiator" : {
+            "type" : "string",
+            "description" : "Address of the node which started the unfinished initialization"
+          },
+          "is_member" : {
+            "type" : "boolean"
+          },
+          "is_migrating" : {
+            "type" : "boolean",
+            "description" : "True while an initialization is in progress or was interrupted"
+          },
+          "local_pending" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Metadata changes this node has received but not yet applied"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CmsMember"
+            }
+          },
+          "needs_reconfiguration" : {
+            "type" : "boolean",
+            "description" : "True if the members do not match replication_settings. This is false right after the initialization, even though the CMS then has only a single member."
+          },
+          "reconfiguration" : {
+            "$ref" : "#/components/schemas/CmsReconfiguration"
+          },
+          "replication_settings" : {
+            "type" : "array",
+            "description" : "Requested number of CMS members in each datacenter",
+            "items" : {
+              "$ref" : "#/components/schemas/ReplicationSetting"
+            }
+          },
+          "service_state" : {
+            "type" : "string",
+            "description" : "GOSSIP if the CMS has not been initialized, LOCAL if this node is a CMS member, REMOTE if it is not",
+            "example" : "LOCAL"
+          }
+        },
+        "required" : [ "commits_paused", "epoch", "is_member", "is_migrating", "local_pending", "members", "needs_reconfiguration", "replication_settings", "service_state" ]
+      },
       "Column" : {
         "type" : "object",
         "properties" : {
@@ -2301,7 +2580,7 @@
             "type" : "array",
             "items" : {
               "type" : "string",
-              "enum" : [ "async_sstable_tasks", "full_query_logging", "rebuild", "async_upgrade_sstable_task", "async_compaction_task", "async_scrub_task", "async_move_task", "async_gc_task", "reload_internode_truststore", "async_flush_task" ]
+              "enum" : [ "async_sstable_tasks", "full_query_logging", "rebuild", "async_upgrade_sstable_task", "async_compaction_task", "async_scrub_task", "async_move_task", "async_gc_task", "reload_internode_truststore", "async_flush_task", "cms" ]
             }
           },
           "mgmt_version" : {
@@ -2465,6 +2744,7 @@
       },
       "ReplicationSetting" : {
         "type" : "object",
+        "description" : "Number of CMS members in each datacenter. Datacenters which are not listed get no members.",
         "properties" : {
           "dc_name" : {
             "type" : "string"

@@ -138,4 +138,38 @@ public interface CassandraAPI {
     throw new UnsupportedOperationException(
         "Identity-to-role operations are only supported on HCD CC5 and Cassandra 5.0 or newer");
   }
+
+  default CmsStatus getCmsStatus() {
+    throw cmsUnsupported();
+  }
+
+  /**
+   * Finishes the upgrade to Cassandra 6.0 by moving the cluster from gossip to the CMS, with this
+   * node as its first member. Blocks until done.
+   */
+  default void initializeCms(List<String> ignoredEndpoints) {
+    throw cmsUnsupported();
+  }
+
+  default void abortCmsInitialization(String initiator) {
+    throw cmsUnsupported();
+  }
+
+  /** Changes the number of CMS members in each datacenter. Blocks until done. */
+  default void reconfigureCms(Map<String, Integer> replication) {
+    throw cmsUnsupported();
+  }
+
+  default void resumeCmsReconfiguration() {
+    throw cmsUnsupported();
+  }
+
+  default void cancelCmsReconfiguration() {
+    throw cmsUnsupported();
+  }
+
+  static UnsupportedOperationException cmsUnsupported() {
+    return new UnsupportedOperationException(
+        "Cluster Metadata Service operations are only supported on Cassandra 6.0 or newer");
+  }
 }

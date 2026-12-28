@@ -8,6 +8,7 @@ package com.datastax.mgmtapi;
 import com.datastax.mgmtapi.rpc.Rpc;
 import com.datastax.mgmtapi.rpc.RpcParam;
 import com.datastax.mgmtapi.rpc.RpcRegistry;
+import com.datastax.mgmtapi.shims.CmsStatus;
 import com.datastax.mgmtapi.util.Job;
 import com.datastax.mgmtapi.util.JobExecutor;
 import com.datastax.oss.driver.api.core.CqlIdentifier;
@@ -932,5 +933,61 @@ public class NodeOpsProvider {
   public Map<List<String>, List<String>> getRangeToEndpointMap(
       @RpcParam(name = "keyspaceName") String keyspaceName) {
     return ShimLoader.instance.get().getStorageService().getRangeToEndpointMap(keyspaceName);
+  }
+
+  @Rpc(name = "getCmsStatus")
+  public CmsStatus getCmsStatus() {
+    return ShimLoader.instance.get().getCmsStatus();
+  }
+
+  @Rpc(name = "initializeCms")
+  public String initializeCms(
+      @RpcParam(name = "ignoredEndpoints") List<String> ignoredEndpoints,
+      @RpcParam(name = "async") boolean async) {
+    final List<String> ignored =
+        ignoredEndpoints == null ? Collections.emptyList() : ignoredEndpoints;
+    logger.info("Initializing the Cluster Metadata Service, ignoring endpoints {}", ignored);
+    return submitJob(
+        "cms_initialize", () -> ShimLoader.instance.get().initializeCms(ignored), async);
+  }
+
+  // Aborting and cancelling are control jobs, since the job they are meant to stop may be occupying
+  // the job executor. They can't run in the RPC thread either: Cassandra keeps retrying a metadata
+  // change which can't reach a quorum, and all the other calls to this node would be blocked.
+  @Rpc(name = "abortCmsInitialization")
+  public String abortCmsInitialization(@RpcParam(name = "initiator") String initiator) {
+    logger.info("Aborting Cluster Metadata Service initialization started by {}", initiator);
+    return service.submitControl(
+            "cms_initialize_abort",
+            () -> ShimLoader.instance.get().abortCmsInitialization(initiator))
+        .left;
+  }
+
+  @Rpc(name = "reconfigureCms")
+  public String reconfigureCms(
+      @RpcParam(name = "replicationSettings") Map<String, Integer> replicationSettings,
+      @RpcParam(name = "async") boolean async) {
+    logger.info("Reconfiguring the Cluster Metadata Service to {}", replicationSettings);
+    return submitJob(
+        "cms_reconfigure",
+        () -> ShimLoader.instance.get().reconfigureCms(replicationSettings),
+        async);
+  }
+
+  @Rpc(name = "resumeCmsReconfiguration")
+  public String resumeCmsReconfiguration(@RpcParam(name = "async") boolean async) {
+    logger.info("Resuming Cluster Metadata Service reconfiguration");
+    return submitJob(
+        "cms_reconfigure_resume",
+        () -> ShimLoader.instance.get().resumeCmsReconfiguration(),
+        async);
+  }
+
+  @Rpc(name = "cancelCmsReconfiguration")
+  public String cancelCmsReconfiguration() {
+    logger.info("Cancelling Cluster Metadata Service reconfiguration");
+    return service.submitControl(
+            "cms_reconfigure_cancel", () -> ShimLoader.instance.get().cancelCmsReconfiguration())
+        .left;
   }
 }

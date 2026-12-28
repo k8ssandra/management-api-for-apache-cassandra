@@ -10,6 +10,10 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+* [CHANGE] Build the Cassandra 6.0 image from the cassandra-6.0-alpha2 tag by default, nightly images still use the head of the cassandra-6.0 branch
+* [FEATURE] Add endpoints for initializing and reconfiguring the Cluster Metadata Service, which are required to finish an upgrade to Cassandra 6.0
+* [BUGFIX] Return joining and departed nodes from the endpoint states with Cassandra 6.0, like with the earlier versions
+* [BUGFIX] Fix Cassandra 6.0 and trunk image builds by staying on Maven 3.9, Cassandra's mvn-install fails with Maven 3.10.3
 
 ## v0.1.133 [2026-12-14]
 * [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images

@@ -7,7 +7,6 @@ package com.datastax.mgmtapi.resources.v1;
 
 import com.datastax.mgmtapi.ManagementApplication;
 import com.datastax.mgmtapi.resources.common.BaseResources;
-import com.datastax.mgmtapi.resources.helpers.ResponseTools;
 import com.datastax.mgmtapi.resources.v1.models.IdentityRequest;
 import com.datastax.mgmtapi.resources.v1.models.IdentityToRoleRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -62,7 +61,7 @@ public class AuthResources extends BaseResources {
                 .build();
           }
 
-          if (!isSupportedCassandraVersion()) {
+          if (!isCassandraVersionAtLeast(5)) {
             return unsupportedResponse();
           }
 
@@ -98,7 +97,7 @@ public class AuthResources extends BaseResources {
             return Response.status(Response.Status.BAD_REQUEST).entity("Identity is empty").build();
           }
 
-          if (!isSupportedCassandraVersion()) {
+          if (!isCassandraVersionAtLeast(5)) {
             return unsupportedResponse();
           }
 
@@ -106,30 +105,6 @@ public class AuthResources extends BaseResources {
               app.dbUnixSocketFile, "CALL NodeOps.deleteIdentityToRole(?)", request.identity);
           return Response.ok("OK").build();
         });
-  }
-
-  // I think some of these could be used elsewhere in the project also, but I'm not sure if there's
-  // a common place
-  // for these..
-
-  private boolean isSupportedCassandraVersion() throws Exception {
-    final String releaseVersion =
-        ResponseTools.getSingleRowStringResponse(
-            app.dbUnixSocketFile, app.cqlService, CASSANDRA_VERSION_CQL_STRING);
-    if (releaseVersion == null) {
-      return false;
-    }
-
-    try {
-      int major = Integer.parseInt(releaseVersion.split("\\.", 2)[0]);
-      return major >= 5;
-    } catch (NumberFormatException e) {
-      return false;
-    }
-  }
-
-  private Response emptyRequestBodyResponse() {
-    return Response.status(Response.Status.BAD_REQUEST).entity("Request body is empty").build();
   }
 
   private Response unsupportedResponse() {

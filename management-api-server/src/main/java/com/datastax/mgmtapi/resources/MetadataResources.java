@@ -20,6 +20,9 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Path("/api/v0/metadata")
 public class MetadataResources extends BaseResources {
@@ -97,7 +100,14 @@ public class MetadataResources extends BaseResources {
               ResponseTools.getSingleRowStringResponse(
                   app.dbUnixSocketFile, app.cqlService, CASSANDRA_VERSION_CQL_STRING);
           // TODO management-api-release-version is not included in the release packages
-          FeatureSet featureSet = new FeatureSet(cassandraVersion, "");
+          List<FeatureSet.Feature> features =
+              Arrays.stream(FeatureSet.Feature.values())
+                  .filter(
+                      feature ->
+                          feature != FeatureSet.Feature.CMS
+                              || isVersionAtLeast(cassandraVersion, 6))
+                  .collect(Collectors.toList());
+          FeatureSet featureSet = new FeatureSet(cassandraVersion, "", features);
           return Response.ok(featureSet).build();
         });
   }
