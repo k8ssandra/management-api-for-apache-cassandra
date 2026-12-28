@@ -17,6 +17,8 @@ import io.netty.handler.codec.http.HttpRequestDecoder;
 import io.netty.handler.codec.http.HttpResponseEncoder;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.timeout.IdleStateHandler;
+import io.netty.util.concurrent.DefaultEventExecutorGroup;
+import io.netty.util.concurrent.EventExecutorGroup;
 import java.net.InetSocketAddress;
 import java.util.Collections;
 import java.util.Map;
@@ -30,6 +32,8 @@ import org.jboss.resteasy.util.EmbeddedServerHelper;
 public class NettyJaxrsTLSServer extends NettyJaxrsServer {
   private SslContext sslContext;
   private final EventLoopGroup eventLoopGroup = new NioEventLoopGroup(2);
+  // Runs the REST calls, same size as in NettyJaxrsServer
+  private final EventExecutorGroup eventExecutor = new DefaultEventExecutorGroup(16);
   private final Map<ChannelOption, Object> channelOptions = Collections.emptyMap();
   private final int maxRequestSize = 1024 * 1024 * 10;
   private final int maxInitialLineLength = 4096;
@@ -101,7 +105,7 @@ public class NettyJaxrsTLSServer extends NettyJaxrsServer {
       channelPipeline.addLast("idleStateHandler", new IdleStateHandler(0, 0, idleTimeout));
     }
 
-    channelPipeline.addLast(new RequestHandler(dispatcher));
+    channelPipeline.addLast(eventExecutor, new RequestHandler(dispatcher));
   }
 
   public void setSslContext(SslContext sslContext) {
@@ -112,5 +116,6 @@ public class NettyJaxrsTLSServer extends NettyJaxrsServer {
   public void stop() {
     runtimePort = -1;
     eventLoopGroup.shutdownGracefully();
+    eventExecutor.shutdownGracefully();
   }
 }

@@ -15,6 +15,7 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
+import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
@@ -40,6 +41,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.jboss.resteasy.core.ResteasyDeploymentImpl;
 import org.jboss.resteasy.plugins.server.netty.NettyJaxrsServer;
+import org.jboss.resteasy.plugins.server.netty.RequestDispatcher;
+import org.jboss.resteasy.plugins.server.netty.RequestHandler;
+import org.jboss.resteasy.plugins.server.netty.RestEasyHttpRequestDecoder.Protocol;
 import org.jboss.resteasy.spi.ResteasyDeployment;
 import org.jboss.resteasy.test.TestPortProvider;
 import org.junit.Assert;
@@ -127,6 +131,7 @@ public class NettyHttpOverIPCTest {
     server.setSecurityDomain(null);
 
     server.start();
+    assertSeparateRequestExecutor(server::setupHandlers);
 
     deployment.getRegistry().addSingletonResource(new Resource());
 
@@ -186,6 +191,17 @@ public class NettyHttpOverIPCTest {
 
       if (client != null) client.stop();
     }
+  }
+
+  interface HandlerSetup {
+    void apply(Channel ch, RequestDispatcher dispatcher, Protocol protocol);
+  }
+
+  /** REST calls must not run on the event loop of the connection. */
+  static void assertSeparateRequestExecutor(HandlerSetup setup) {
+    EmbeddedChannel ch = new EmbeddedChannel();
+    setup.apply(ch, new RequestDispatcher(null, null, null), Protocol.HTTP);
+    Assert.assertNotSame(ch.eventLoop(), ch.pipeline().context(RequestHandler.class).executor());
   }
 
   private static boolean shouldRun() {

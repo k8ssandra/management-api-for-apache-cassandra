@@ -16,6 +16,8 @@ import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpRequestDecoder;
 import io.netty.handler.codec.http.HttpResponseEncoder;
 import io.netty.handler.timeout.IdleStateHandler;
+import io.netty.util.concurrent.DefaultEventExecutorGroup;
+import io.netty.util.concurrent.EventExecutorGroup;
 import java.io.File;
 import java.util.Collections;
 import java.util.List;
@@ -33,6 +35,8 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
 
   private final EventLoopGroup eventLoopGroup;
   private final File socketFile;
+  // Runs the REST calls, same size as in NettyJaxrsServer
+  private final EventExecutorGroup eventExecutor = new DefaultEventExecutorGroup(16);
   private Map<ChannelOption, Object> channelOptions = Collections.emptyMap();
   private List<ChannelHandler> httpChannelHandlers = Collections.emptyList();
 
@@ -110,6 +114,7 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
     synchronized (activeServerRef) {
       IPCController activeServer = activeServerRef.get();
       if (activeServer != null) activeServer.stop();
+      eventExecutor.shutdownGracefully();
     }
   }
 
@@ -131,6 +136,6 @@ public class NettyJaxrsIPCServer extends NettyJaxrsServer {
       channelPipeline.addLast("idleStateHandler", new IdleStateHandler(0, 0, idleTimeout));
     }
 
-    channelPipeline.addLast(new RequestHandler(dispatcher));
+    channelPipeline.addLast(eventExecutor, new RequestHandler(dispatcher));
   }
 }
