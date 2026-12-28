@@ -1,6 +1,8 @@
 ARG UBI_MAJOR=9
 ARG UBI_BASETAG=latest
-ARG CASSANDRA_VERSION=6.0-alpha3-SNAPSHOT
+# CASSANDRA_VERSION must match base.version in Cassandra's build.xml at COMMITSHA (see cass-builder below), with
+# -SNAPSHOT appended. Keep the defaults in line with cassandra.version in management-api-agent-6.0.x/pom.xml.
+ARG CASSANDRA_VERSION=6.0-alpha2-SNAPSHOT
 ARG JDK_MAJOR=17
 ARG JDK_VERSION=${JDK_MAJOR}.0.19
 ARG JDK_BUILD=10
@@ -65,7 +67,9 @@ RUN tar xzf /jdk-${JDK_MAJOR}.tar.gz -C /opt && \
     rm -f /jdk-${JDK_MAJOR}.tar.gz
 
 #############################################################
-FROM --platform=$BUILDPLATFORM maven:3-eclipse-temurin-11 AS cass-builder-base
+# Stay on Maven 3.9: Cassandra's mvn-install target hard-codes maven-install-plugin 2.3.1, which needs
+# org.apache.maven.project.validation.ModelValidator, and Maven 3.10.3 no longer ships that class.
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-11 AS cass-builder-base
 WORKDIR /build
 RUN set -x \
     && apt-get update \
@@ -75,7 +79,8 @@ RUN set -x \
 # Build and extract Cassandra
 FROM --platform=$BUILDPLATFORM cass-builder-base AS cass-builder
 ARG CASSANDRA_VERSION
-ARG COMMITSHA="HEAD"
+# Pinned to a released tag. To build the branch head, set COMMITSHA=HEAD and the matching CASSANDRA_VERSION.
+ARG COMMITSHA="cassandra-6.0-alpha2"
 ARG CASSANDRA_BRANCH="cassandra-6.0"
 ENV CASSANDRA_PATH=/opt/cassandra
 ENV CASSANDRA_FILES_PATH=/opt/cassandra_files
@@ -114,7 +119,8 @@ RUN set -x \
 
 #############################################################
 # Build the Management API
-FROM --platform=$BUILDPLATFORM maven:3-eclipse-temurin-11 AS mgmtapi-setup
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-11 AS mgmtapi-setup
+ARG CASSANDRA_VERSION
 
 WORKDIR /
 
@@ -134,7 +140,7 @@ COPY management-api-server/pom.xml /tmp/management-api-server/pom.xml
 COPY management-api-test/pom.xml /tmp/management-api-test/pom.xml
 # this duplicates work done in the next steps, but this should provide
 # a solid cache layer that only gets reset on pom.xml changes
-RUN cd /tmp && mvn -q -ff -T 1C package -Dskip.surefire.tests -DskipTests -DskipOpenApi -P trunk && rm -rf target
+RUN cd /tmp && mvn -q -ff -T 1C package -Dskip.surefire.tests -DskipTests -DskipOpenApi -Dcassandra.version=${CASSANDRA_VERSION} -P trunk && rm -rf target
 
 COPY management-api-agent-shaded-libs /tmp/management-api-agent-shaded-libs
 COPY management-api-agent-common /tmp/management-api-agent-common
@@ -146,7 +152,7 @@ COPY management-api-common /tmp/management-api-common
 COPY management-api-server /tmp/management-api-server
 RUN mkdir -m 775 ${MAAC_PATH} \
     && cd /tmp \
-    && mvn -q -ff package -Dskip.surefire.tests -DskipTests -DskipOpenApi -P trunk \
+    && mvn -q -ff package -Dskip.surefire.tests -DskipTests -DskipOpenApi -Dcassandra.version=${CASSANDRA_VERSION} -P trunk \
     && find /tmp -type f -name "datastax-*.jar" -exec mv -t ${MAAC_PATH} -i '{}' + \
     && rm ${MAAC_PATH}/datastax-mgmtapi-agent-4.x* \
     && rm ${MAAC_PATH}/datastax-mgmtapi-agent-4.1.x* \
