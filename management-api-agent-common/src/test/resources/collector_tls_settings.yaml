@@ -1,0 +1,22 @@
+endpoint:
+  port: 9103
+  some_future_endpoint_option: true
+  tls:
+    ca.crt: "/etc/ssl/ca.crt"
+    tls.crt: "/etc/ssl/tls.crt"
+    tls.key: "/etc/ssl/tls.key"
+    accepted_protocols: ["TLSv1.3"]
+    cipher_suites:
+      - TLS_AES_256_GCM_SHA384
+    some_future_tls_option: "x"
+labels:
+  env:
+    POD_NAME: pod
+  some_future_label_option: 1
+relabels:
+  - sourceLabels: ["__tag1__"]
+    regex: "(.*)"
+    action: "drop"
+    some_future_relabel_option: true
+some_future_top_level_option:
+  nested: true

@@ -12,6 +12,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URL;
+import java.util.Collections;
 import org.junit.Test;
 
 public class ConfigReaderTest {
@@ -63,6 +64,22 @@ public class ConfigReaderTest {
     assertEquals("/etc/ssl/tls.key", tlsConfig.getTlsKeyPath());
 
     assertTrue(configuration.isExtendedDisabled());
+  }
+
+  @Test
+  public void readTLSSettingsAndIgnoreUnknownKeys() {
+    ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+    URL resource = classLoader.getResource("collector_tls_settings.yaml");
+
+    System.setProperty(ConfigReader.CONFIG_PATH_PROPERTY, resource.getFile());
+    Configuration configuration = ConfigReader.readCustomConfig();
+    assertEquals(9103, configuration.getEndpointConfiguration().getPort());
+    assertEquals(1, configuration.getRelabels().size());
+    assertEquals("pod", configuration.getLabels().getEnvVariables().get("POD_NAME"));
+    TLSConfiguration tlsConfig = configuration.getEndpointConfiguration().getTlsConfig();
+    assertEquals("/etc/ssl/ca.crt", tlsConfig.getCaCertPath());
+    assertEquals(Collections.singletonList("TLSv1.3"), tlsConfig.getAcceptedProtocols());
+    assertEquals(Collections.singletonList("TLS_AES_256_GCM_SHA384"), tlsConfig.getCipherSuites());
   }
 
   @Test

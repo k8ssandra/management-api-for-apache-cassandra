@@ -177,6 +177,13 @@ if [ "$1" = 'mgmtapi' ]; then
         MGMT_API_TLS_KEY_FILE="--tlskey $MGMT_API_TLS_KEY_FILE"
         MGMT_API_ARGS="$MGMT_API_ARGS $MGMT_API_TLS_KEY_FILE"
     fi
+    # Lists can have spaces after the commas, which would split the arguments
+    if [ ! -z "$MGMT_API_TLS_ACCEPTED_PROTOCOLS" ]; then
+        MGMT_API_ARGS="$MGMT_API_ARGS --tls-accepted-protocols ${MGMT_API_TLS_ACCEPTED_PROTOCOLS//[[:space:]]/}"
+    fi
+    if [ ! -z "$MGMT_API_TLS_CIPHER_SUITES" ]; then
+        MGMT_API_ARGS="$MGMT_API_ARGS --tls-cipher-suites ${MGMT_API_TLS_CIPHER_SUITES//[[:space:]]/}"
+    fi
 
     if [ ! -z "$MGMT_API_PID_FILE" ]; then
         MGMT_API_PID_FILE="--pidfile $MGMT_API_PID_FILE"
