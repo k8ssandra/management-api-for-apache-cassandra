@@ -173,7 +173,7 @@ public class Cli implements Runnable {
       description =
           "Comma-separated TLS protocols the HTTPS listener accepts: TLSv1.2, TLSv1.3. Requires the"
               + " TLS certificate options. When unset, the defaults are used.")
-  private String tls_accepted_protocols;
+  private String tlsAcceptedProtocols;
 
   @Option(
       name = {"--tls-cipher-suites"},
@@ -182,7 +182,7 @@ public class Cli implements Runnable {
           "Comma-separated TLS cipher suites the HTTPS listener accepts, for example"
               + " TLS_AES_256_GCM_SHA384. Requires the TLS certificate options. When unset, the"
               + " defaults are used.")
-  private String tls_cipher_suites;
+  private String tlsCipherSuites;
 
   private TlsSettings tlsSettings;
 
@@ -479,7 +479,7 @@ public class Cli implements Runnable {
 
     useTls = hasAny;
 
-    if ((tls_accepted_protocols != null || tls_cipher_suites != null) && !useTls) {
+    if ((tlsAcceptedProtocols != null || tlsCipherSuites != null) && !useTls) {
       logger.error(
           "--tls-accepted-protocols and --tls-cipher-suites require the TLS certificate options");
       System.exit(17);
@@ -489,8 +489,8 @@ public class Cli implements Runnable {
       try {
         tlsSettings =
             TlsSettings.of(
-                parseList("--tls-accepted-protocols", tls_accepted_protocols),
-                parseList("--tls-cipher-suites", tls_cipher_suites));
+                parseList("--tls-accepted-protocols", tlsAcceptedProtocols),
+                parseList("--tls-cipher-suites", tlsCipherSuites));
       } catch (IllegalArgumentException e) {
         logger.error(e.getMessage());
         System.exit(18);
@@ -528,8 +528,8 @@ public class Cli implements Runnable {
 
   @VisibleForTesting
   void setTlsRestrictions(String acceptedProtocols, String cipherSuites) {
-    this.tls_accepted_protocols = acceptedProtocols;
-    this.tls_cipher_suites = cipherSuites;
+    this.tlsAcceptedProtocols = acceptedProtocols;
+    this.tlsCipherSuites = cipherSuites;
   }
 
   @VisibleForTesting

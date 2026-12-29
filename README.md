@@ -388,9 +388,7 @@ listener accepts:
   key type of the server certificate.
 
 When a list is unset, the defaults of the JVM and Netty are used. The Management API does not start if the JVM does
-not support one of the values, or if an accepted protocol has no cipher suite. Images older than these options ignore
-the variables. Everything that calls the Management API has to support the remaining protocols and suites, including
-cass-operator and the container's probes.
+not support one of the values, or if an accepted protocol has no cipher suite.
 
 The agent's metrics endpoint takes the same settings under `endpoint.tls` in `metrics-collector.yaml`:
 
@@ -406,8 +404,7 @@ The agent's metrics endpoint takes the same settings under `endpoint.tls` in `me
 
 The metrics endpoint runs inside the database's JVM. If that JVM does not support one of the values, the endpoint logs
 the error and does not start. When `cipher_suites` is set, the endpoint uses the JVM's own TLS implementation, because
-Netty's native one cannot restrict TLS 1.3 cipher suites. Agents older than these options fail to read a
-`metrics-collector.yaml` that contains them. Newer agents ignore keys they do not know.
+Netty's native one cannot restrict TLS 1.3 cipher suites.
 
 ### Virtual tables (Cassandra 5.0 and newer)
 
@@ -708,8 +705,8 @@ Once the tag is pushed, the release process will start and build the Docker imag
                     [ {-K | --no-keep-alive} <no_keep_alive> ]
                     [ {-p | --pidfile} <pidfile> ]
                     {-S | --cassandra-socket | --db-socket} <db_unix_socket_file>
-                    [ --tls-accepted-protocols <tls_accepted_protocols> ]
-                    [ --tls-cipher-suites <tls_cipher_suites> ]
+                    [ --tls-accepted-protocols <tlsAcceptedProtocols> ]
+                    [ --tls-cipher-suites <tlsCipherSuites> ]
                     [ --tlscacert <tls_ca_cert_file> ]
                     [ --tlscert <tls_cert_file> ] [ --tlskey <tls_key_file> ]
 
@@ -751,12 +748,12 @@ Once the tag is pushed, the release process will start and build the Docker imag
                 readable and writable.
 
 
-            --tls-accepted-protocols <tls_accepted_protocols>
+            --tls-accepted-protocols <tlsAcceptedProtocols>
                 Comma-separated TLS protocols the HTTPS listener accepts:
                 TLSv1.2, TLSv1.3. Requires the TLS certificate options. When
                 unset, the defaults are used.
 
-            --tls-cipher-suites <tls_cipher_suites>
+            --tls-cipher-suites <tlsCipherSuites>
                 Comma-separated TLS cipher suites the HTTPS listener accepts,
                 for example TLS_AES_256_GCM_SHA384. Requires the TLS certificate
                 options. When unset, the defaults are used.
