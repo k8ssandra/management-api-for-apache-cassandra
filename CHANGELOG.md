@@ -11,6 +11,7 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 
 ## unreleased
 * [CHANGE] Build the Cassandra 6.0 image from the cassandra-6.0-alpha2 tag by default, nightly images still use the head of the cassandra-6.0 branch
+* [ENHANCEMENT] On-demand image builds use the cassandra-6.0 branch for 6.0 and trunk for 7.0 by default, and can build only one of the versions
 * [BUGFIX] Fix Cassandra 6.0 and trunk image builds by staying on Maven 3.9, Cassandra's mvn-install fails with Maven 3.10.3
 * [BUGFIX] Tag the nightly and on-demand Cassandra 6.0 and trunk images with the commit of the branch they are built from, and pass the on-demand 7.0 build arguments correctly
 

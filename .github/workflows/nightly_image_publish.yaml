@@ -6,15 +6,24 @@ on:
     - cron:  '4 20 * * *'
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Image version to build'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - '6.0'
+          - '7.0'
       sha:
-        description: 'Cassandra commit SHA to build'
+        description: 'Cassandra commit SHA to build, has to be on the branch'
         required: false
         default: 'HEAD'
         type: string
       branch:
-        description: 'Cassandra branch to build'
+        description: 'Cassandra branch to build, if empty 6.0 is built from cassandra-6.0 and 7.0 from trunk'
         required: false
-        default: 'trunk'
+        default: ''
         type: string
 
 jobs:
@@ -22,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cassandra-version: ['6.0', '7.0']
+        cassandra-version: ${{ fromJSON(inputs.version == '6.0' && '["6.0"]' || inputs.version == '7.0' && '["7.0"]' || '["6.0", "7.0"]') }}
     runs-on: ubuntu-latest
     env:
       # The Cassandra branch this matrix entry builds: the requested one for on-demand runs, else the version's own branch
