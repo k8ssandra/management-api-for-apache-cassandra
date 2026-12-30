@@ -239,6 +239,45 @@ public class CassandraMetricRegistryListenerTest {
   }
 
   @Test
+  public void exportsSupportedCollectionGauge() throws Exception {
+    // Arrange
+    ConcurrentHashMap<String, RefreshableMetricFamilySamples> familyCache =
+        new ConcurrentHashMap<>();
+    CassandraMetricRegistryListener listener =
+        new CassandraMetricRegistryListener(familyCache, new Configuration());
+
+    // Act
+    listener.onGaugeAdded(
+        "org.apache.cassandra.metrics.Client.ConnectedNativeClientsByUser",
+        () -> Collections.singletonMap("alice", 3));
+
+    // Assert
+    RefreshableMetricFamilySamples family =
+        familyCache.get("org_apache_cassandra_metrics_client_connected_native_clients_by_user");
+    family.refreshSamples();
+    assertEquals(1, family.samples.size());
+    assertEquals("alice", labelValue(family.samples.get(0), "user"));
+    assertEquals(3.0, family.samples.get(0).value, 0.0);
+  }
+
+  @Test
+  public void skipsUnsupportedCollectionGauge() throws Exception {
+    // Arrange
+    ConcurrentHashMap<String, RefreshableMetricFamilySamples> familyCache =
+        new ConcurrentHashMap<>();
+    CassandraMetricRegistryListener listener =
+        new CassandraMetricRegistryListener(familyCache, new Configuration());
+
+    // Act
+    listener.onGaugeAdded(
+        "org.apache.cassandra.metrics.Client.SomeFutureMap",
+        () -> Collections.singletonMap("key", 1));
+
+    // Assert
+    assertTrue(familyCache.isEmpty());
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   public void collectSkipsWholeFamilyWhenRefreshFails() throws Exception {
     CassandraDropwizardExports exporter =

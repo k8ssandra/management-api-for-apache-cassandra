@@ -10,6 +10,7 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+* [ENHANCEMENT] [#857](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/857) Export the metrics that hold a Map or a List (clients by user, connections, clients by protocol version, pending compactions by table) with labels, instead of always 0
 
 ## v0.1.133 [2026-12-14]
 * [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images

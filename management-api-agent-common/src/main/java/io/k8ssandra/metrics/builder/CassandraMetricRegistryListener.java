@@ -27,6 +27,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -180,6 +181,18 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
         });
   }
 
+  private void setCollectionGaugeFiller(Gauge<?> gauge, CassandraMetricDefinition proto) {
+    CollectionGauge<?> collectionGauge = CollectionGauge.forMetric(proto.getDropWizardName());
+    if (collectionGauge == null) {
+      logger.warn(
+          "Gauge {} holds a Map or a List but is not supported, skipping",
+          proto.getDropWizardName());
+      proto.setKeep(false);
+      return;
+    }
+    proto.setFiller(samples -> samples.addAll(collectionGauge.getSamples(gauge, proto)));
+  }
+
   private Supplier<Double> fromGauge(final Gauge<?> gauge) {
     return () -> {
       Object obj = gauge.getValue();
@@ -189,11 +202,6 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
       } else if (obj instanceof Boolean) {
         value = ((Boolean) obj) ? 1 : 0;
       } else {
-        /**
-         * These are of type "HashMap<?, ?> and ArrayList<?>", but I haven't found any with actual
-         * data on my tests. Add specific parsing later if we find out something valuable is
-         * missing.
-         */
         return 0.0;
       }
 
@@ -259,10 +267,13 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
       updateCache(dropwizardName, proto.getMetricName(), familySamples);
       return;
     }
-    Supplier<Double> gaugeSupplier = fromGauge(gauge);
     CassandraMetricDefinition sample =
         parser.parseDropwizardMetric(dropwizardName, "", new ArrayList<>(), new ArrayList<>());
-    sample.setValueGetter(gaugeSupplier);
+    if (gauge.getValue() instanceof Map || gauge.getValue() instanceof List) {
+      setCollectionGaugeFiller(gauge, sample);
+    } else {
+      sample.setValueGetter(fromGauge(gauge));
+    }
     RefreshableMetricFamilySamples familySamples =
         new RefreshableMetricFamilySamples(
             sample.getMetricName(), Collector.Type.GAUGE, "", new ArrayList<>());
