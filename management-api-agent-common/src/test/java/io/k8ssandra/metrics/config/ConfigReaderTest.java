@@ -72,7 +72,7 @@ public class ConfigReaderTest {
 
     System.setProperty(ConfigReader.CONFIG_PATH_PROPERTY, resource.getFile());
     Configuration configuration = ConfigReader.readConfig();
-    int totalSize = 38;
+    int totalSize = 49;
     assertEquals(totalSize, configuration.getRelabels().size());
     assertEquals(
         "(.*);(b.*)", configuration.getRelabels().get(totalSize - 2).getRegexp().toString());

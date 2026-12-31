@@ -10,6 +10,8 @@ Changelog for Management API, new PRs should update the `main / unreleased` sect
 ```
 
 ## unreleased
+* [CHANGE] [#857](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/857) Gauges holding a Map or a List are no longer exported as a constant 0. They have no samples when there is nothing to report, or when no relabeling rule labels their entries
+* [ENHANCEMENT] [#857](https://github.com/k8ssandra/management-api-for-apache-cassandra/issues/857) Export the gauges holding a Map or a List (clients by user, connections, clients by protocol version, pending compactions by table, and in HCD write amplification and max overlaps by table) with labels, which are defined in the relabeling rules
 
 ## v0.1.133 [2026-12-14]
 * [BUGFIX] This release is the same as v0.1.132, it just fixes a Release job failure publishing Docker images

@@ -160,6 +160,78 @@ relabels:
       - __origname__
     targetLabel: __name__
   # Batch metrics
+  # Gauges holding a Map or a List
+  # The keys of the maps are available as __key_1__, __key_2__.. and the fields of the rows as __field_NAME__. Entries
+  # which have the same labels are summed. The fields which aren't used here, such as the port of the client, are ignored.
+  # MaxOverlapsMap and WriteAmplificationByTableName are HCD only
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Compaction\\.(PendingTasksByTableName|WriteAmplificationByTableName|MaxOverlapsMap)@(.*)"
+    replacement: $2
+    sourceLabels:
+      - __origname__
+      - __key_1__
+    targetLabel: keyspace
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Compaction\\.(PendingTasksByTableName|WriteAmplificationByTableName|MaxOverlapsMap)@(.*)"
+    replacement: $2
+    sourceLabels:
+      - __origname__
+      - __key_2__
+    targetLabel: table
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Compaction\\.MaxOverlapsMap@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __key_3__
+    targetLabel: region
+  # The first letter is lower case in DSE 6.8
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnectedNativeClientsByUser@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __key_1__
+    targetLabel: user
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_user__
+    targetLabel: user
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_driverName__
+    targetLabel: driver_name
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_driverVersion__
+    targetLabel: driver_version
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_version__
+    targetLabel: protocol_version
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_keyspace__
+    targetLabel: keyspace
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]onnections@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_ssl__
+    targetLabel: ssl
+  # Cassandra remembers only the last 100 client addresses for each version, including the disconnected ones
+  - regex: "org\\.apache\\.cassandra\\.metrics\\.Client\\.[Cc]lientsByProtocolVersion@(.*)"
+    replacement: $1
+    sourceLabels:
+      - __origname__
+      - __field_protocolVersion__
+    targetLabel: protocol_version
   # JVM metrics
   - regex: "jvm\\.buffers\\.(\\w+)\\.(\\w+)"
     replacement: $1
