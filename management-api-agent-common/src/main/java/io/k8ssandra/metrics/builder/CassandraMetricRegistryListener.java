@@ -189,11 +189,6 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
       } else if (obj instanceof Boolean) {
         value = ((Boolean) obj) ? 1 : 0;
       } else {
-        /**
-         * These are of type "HashMap<?, ?> and ArrayList<?>", but I haven't found any with actual
-         * data on my tests. Add specific parsing later if we find out something valuable is
-         * missing.
-         */
         return 0.0;
       }
 
@@ -213,16 +208,22 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
         return;
       }
     }
+    // Read only once, some of the gauges are expensive
+    final Object value;
     try {
       // try to get the gauge
-      gauge.getValue();
+      value = gauge.getValue();
     } catch (Throwable t) {
       // the gauge wasn't initialized correctly
       logger.warn("Error fetching Gauge value, gauge will be discarded: " + dropwizardName);
       logger.debug("Exception caught fetching gauge", t);
       return;
     }
-    if (gauge.getValue() instanceof long[]) {
+    if (CollectionGauge.isCollection(value)) {
+      onCollectionGaugeAdded(dropwizardName, gauge);
+      return;
+    }
+    if (value instanceof long[]) {
       // Treat this as a histogram, not gauge
       List<String> additionalLabelNames = new ArrayList<>();
       additionalLabelNames.add("quantile");
@@ -268,6 +269,16 @@ public class CassandraMetricRegistryListener implements MetricRegistryListener {
             sample.getMetricName(), Collector.Type.GAUGE, "", new ArrayList<>());
     familySamples.addDefinition(sample);
     updateCache(dropwizardName, sample.getMetricName(), familySamples);
+  }
+
+  private void onCollectionGaugeAdded(String dropwizardName, Gauge<?> gauge) {
+    CassandraMetricDefinition proto = parser.parseCollectionGauge(dropwizardName);
+    proto.setFiller(new CollectionGauge(gauge, proto, parser)::addSamples);
+    RefreshableMetricFamilySamples familySamples =
+        new RefreshableMetricFamilySamples(
+            proto.getMetricName(), Collector.Type.GAUGE, "", new ArrayList<>());
+    familySamples.addDefinition(proto);
+    updateCache(dropwizardName, proto.getMetricName(), familySamples);
   }
 
   @Override
